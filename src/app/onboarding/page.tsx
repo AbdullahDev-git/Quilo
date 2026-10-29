@@ -28,51 +28,53 @@ export default function OnboardingPage() {
   const [selectedRule, setSelectedRule] = React.useState<string | null>(null)
   const [customApiKey, setCustomApiKey] = React.useState("")
   const [customWebhook, setCustomWebhook] = React.useState("")
+  const [shopifyStoreUrl, setShopifyStoreUrl] = React.useState("")
+  const [woocommerceStoreUrl, setWooCommerceStoreUrl] = React.useState("")
   const [connecting, setConnecting] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
 
   const canContinueStep1 =
     selectedPlatform !== null &&
-    (selectedPlatform !== "custom" || (customApiKey.trim() !== "" && customWebhook.trim() !== ""))
+    (selectedPlatform === "custom"
+      ? customApiKey.trim() !== "" && customWebhook.trim() !== ""
+      : selectedPlatform === "shopify"
+      ? shopifyStoreUrl.trim() !== ""
+      : selectedPlatform === "woocommerce"
+      ? woocommerceStoreUrl.trim() !== ""
+      : true)
 
   const handleConnectStore = async () => {
     if (selectedPlatform === "shopify") {
       setConnecting(true)
       try {
-        const res = await fetch("/api/stores", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: "My Shopify Store",
-            domain: "placeholder.myshopify.com",
-            accessToken: "pending",
-          }),
-        })
+        const res = await fetch("/api/auth/shopify?shop=" + encodeURIComponent(shopifyStoreUrl.trim()))
         if (res.ok) {
-          setStep(2)
+          const data = await res.json()
+          if (data.url) {
+            window.location.href = data.url
+            return
+          }
         }
+        console.error("Failed to get Shopify auth URL")
       } catch (err) {
-        console.error("Failed to init store:", err)
+        console.error("Failed to init Shopify OAuth:", err)
       } finally {
         setConnecting(false)
       }
     } else if (selectedPlatform === "woocommerce") {
       setConnecting(true)
       try {
-        const res = await fetch("/api/woocommerce/connect", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            storeUrl: "https://placeholder.example.com",
-            consumerKey: "pending",
-            consumerSecret: "pending",
-          }),
-        })
+        const res = await fetch("/api/woocommerce/auth-url?storeUrl=" + encodeURIComponent(woocommerceStoreUrl.trim()))
         if (res.ok) {
-          setStep(2)
+          const data = await res.json()
+          if (data.url) {
+            window.location.href = data.url
+            return
+          }
         }
+        console.error("Failed to get WooCommerce auth URL")
       } catch (err) {
-        console.error("Failed to init store:", err)
+        console.error("Failed to init WooCommerce OAuth:", err)
       } finally {
         setConnecting(false)
       }
@@ -172,6 +174,27 @@ export default function OnboardingPage() {
                   <div>
                     <label className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1.5 block">Webhook URL</label>
                     <input value={customWebhook} onChange={e => setCustomWebhook(e.target.value)} className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 focus:border-[#1f108e] transition-all" placeholder="https://yourstore.com/webhooks/quilo" />
+                  </div>
+                </div>
+              )}
+
+              {(selectedPlatform === "shopify" || selectedPlatform === "woocommerce") && (
+                <div className="space-y-4 mb-6">
+                  <div>
+                    <label className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1.5 block">
+                      {selectedPlatform === "shopify" ? "Shopify Store URL" : "WooCommerce Store URL"}
+                    </label>
+                    <input
+                      value={selectedPlatform === "shopify" ? shopifyStoreUrl : woocommerceStoreUrl}
+                      onChange={e => selectedPlatform === "shopify" ? setShopifyStoreUrl(e.target.value) : setWooCommerceStoreUrl(e.target.value)}
+                      className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 focus:border-[#1f108e] transition-all"
+                      placeholder={selectedPlatform === "shopify" ? "your-store.myshopify.com" : "https://your-store.com"}
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      {selectedPlatform === "shopify"
+                        ? "Enter your Shopify store URL (e.g., my-store.myshopify.com)"
+                        : "Enter your WooCommerce store URL (e.g., https://my-store.com)"}
+                    </p>
                   </div>
                 </div>
               )}

@@ -1,5 +1,6 @@
 import { config } from "../config"
 import { createContextLogger } from "../config/logger"
+import { getRedisConnection } from "../jobs/queue"
 
 const log = createContextLogger({ module: "woocommerce" })
 
@@ -9,36 +10,62 @@ interface WooCommerceConfig {
   consumerSecret: string
 }
 
-// Pending OAuth connections — in-memory with TTL
-// Production: move to Redis/DB for multi-instance deployments
 interface PendingConnection {
   userId: string
   storeUrl: string
   expiresAt: number
 }
 
-const pendingConnections = new Map<string, PendingConnection>()
-const PENDING_TTL = 15 * 60 * 1000 // 15 minutes
+const PENDING_TTL = 15 * 60 // 15 minutes in seconds
+const PENDING_KEY_PREFIX = "woocommerce:pending:"
 
-// Clean up expired entries periodically
-setInterval(() => {
-  const now = Date.now()
-  for (const [key, conn] of pendingConnections) {
-    if (conn.expiresAt < now) pendingConnections.delete(key)
-  }
-}, 60 * 1000)
+async function getRedis() {
+  return getRedisConnection()
+}
 
-export function createPendingConnection(userId: string, storeUrl: string): string {
+export async function createPendingConnection(userId: string, storeUrl: string): Promise<string> {
   const token = crypto.randomUUID()
+  const redis = await getRedis()
+  
+  if (redis) {
+    const key = `${PENDING_KEY_PREFIX}${token}`
+    await redis.setex(key, PENDING_TTL, JSON.stringify({
+      userId,
+      storeUrl: normalizeStoreUrl(storeUrl),
+      expiresAt: Date.now() + PENDING_TTL * 1000,
+    }))
+    return token
+  }
+  
+  // Fallback to in-memory if Redis not available (dev only)
+  const pendingConnections = new Map<string, PendingConnection>()
   pendingConnections.set(token, {
     userId,
     storeUrl: normalizeStoreUrl(storeUrl),
-    expiresAt: Date.now() + PENDING_TTL,
+    expiresAt: Date.now() + PENDING_TTL * 1000,
   })
   return token
 }
 
-export function consumePendingConnection(token: string): PendingConnection | null {
+export async function consumePendingConnection(token: string): Promise<PendingConnection | null> {
+  const redis = await getRedis()
+  
+  if (redis) {
+    const key = `${PENDING_KEY_PREFIX}${token}`
+    const data = await redis.get(key)
+    if (!data) return null
+    
+    const conn = JSON.parse(data) as PendingConnection
+    if (conn.expiresAt < Date.now()) {
+      await redis.del(key)
+      return null
+    }
+    await redis.del(key) // one-time use
+    return conn
+  }
+  
+  // Fallback to in-memory if Redis not available (dev only)
+  const pendingConnections = new Map<string, PendingConnection>()
   const conn = pendingConnections.get(token)
   if (!conn) return null
   if (conn.expiresAt < Date.now()) {

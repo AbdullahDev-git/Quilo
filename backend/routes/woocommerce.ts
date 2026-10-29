@@ -35,7 +35,7 @@ router.get("/auth-url", authenticate, async (req: AuthRequest, res: Response) =>
     }
 
     // Create pending connection and generate auth URL
-    const stateToken = createPendingConnection(req.userId!, normalized)
+    const stateToken = await createPendingConnection(req.userId!, normalized)
 
     const callbackUrl = `${req.protocol}://${req.get("host")}/api/auth/woocommerce/callback`
     const returnUrl = `${config.frontendUrl}/dashboard/stores`

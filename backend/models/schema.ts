@@ -47,6 +47,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  phone: text("phone"),
+  timezone: text("timezone"),
   lastLoginAt: text("last_login_at"),
   lastLoginIp: text("last_login_ip"),
   lastLoginUserAgent: text("last_login_user_agent"),

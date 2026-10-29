@@ -34,7 +34,7 @@ router.post("/callback", async (req: Request, res: Response) => {
       return res.status(400).send("Missing state token")
     }
 
-    const pending = consumePendingConnection(data.state)
+    const pending = await consumePendingConnection(data.state)
     if (!pending) {
       log.warn({ storeUrl: data.store_url, state: data.state.slice(0, 8) }, "WooCommerce callback: invalid or expired state")
       return res.status(400).send("Invalid or expired connection request. Please try connecting again.")

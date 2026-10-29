@@ -60,6 +60,25 @@ export default function UsersPage() {
     }
   }
 
+  const handleLockUser = async (userId: string) => {
+    if (!confirm("Lock this user?")) return
+    try {
+      const res = await fetch(`/api/superadmin/users/${userId}/lock`, { method: "POST", credentials: "include" })
+      if (res.ok) fetchUsers()
+    } catch (err) {
+      console.error("Failed to lock user:", err)
+    }
+  }
+
+  const handleUnlockUser = async (userId: string) => {
+    try {
+      const res = await fetch(`/api/superadmin/users/${userId}/unlock`, { method: "POST", credentials: "include" })
+      if (res.ok) fetchUsers()
+    } catch (err) {
+      console.error("Failed to unlock user:", err)
+    }
+  }
+
   const columns: Column<User>[] = [
     {
       key: "name",
@@ -107,6 +126,29 @@ export default function UsersPage() {
         <span className="text-muted-foreground">
           {new Date(item.createdAt).toLocaleDateString()}
         </span>
+      ),
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (item) => (
+        <div className="flex items-center gap-2">
+          {item.status === "locked" ? (
+            <button
+              onClick={() => handleUnlockUser(item.id)}
+              className="px-2 py-1 text-[11px] bg-green-100 text-green-700 rounded hover:bg-green-200 transition-colors"
+            >
+              Unlock
+            </button>
+          ) : (
+            <button
+              onClick={() => handleLockUser(item.id)}
+              className="px-2 py-1 text-[11px] bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
+            >
+              Lock
+            </button>
+          )}
+        </div>
       ),
     },
   ]

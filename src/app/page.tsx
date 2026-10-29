@@ -43,8 +43,6 @@ const steps = [
 ]
 
 export default function LandingPage() {
-  const [email, setEmail] = useState("")
-
   return (
     <div className="min-h-screen bg-[#f8f9ff]">
       <header className="fixed top-0 z-50 w-full bg-card/80 backdrop-blur-md border-b border-border">
@@ -191,36 +189,42 @@ export default function LandingPage() {
             <div>
               <h4 className="text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant mb-4">Product</h4>
               <ul className="space-y-2">
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Features</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Pricing</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Integrations</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Changelog</span></li>
+                <li><a href="/features" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Features</a></li>
+                <li><a href="/pricing" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Pricing</a></li>
+                <li><a href="/integrations" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Integrations</a></li>
+                <li><a href="/changelog" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Changelog</a></li>
               </ul>
             </div>
             <div>
               <h4 className="text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant mb-4">Resources</h4>
               <ul className="space-y-2">
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Documentation</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">API Reference</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Blog</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Support</span></li>
+                <li><a href="/docs" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Documentation</a></li>
+                <li><a href="/api-docs" className="text-body-md text-muted-foreground hover:text-primary transition-colors">API Reference</a></li>
+                <li><a href="/blog" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Blog</a></li>
+                <li><a href="/support" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Support</a></li>
               </ul>
             </div>
             <div>
               <h4 className="text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant mb-4">Company</h4>
               <ul className="space-y-2">
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">About</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Privacy Policy</span></li>
-                <li><span className="text-body-md text-muted-foreground hover:text-primary transition-colors cursor-pointer">Terms of Service</span></li>
+                <li><a href="/about" className="text-body-md text-muted-foreground hover:text-primary transition-colors">About</a></li>
+                <li><a href="/privacy" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Privacy Policy</a></li>
+                <li><a href="/terms" className="text-body-md text-muted-foreground hover:text-primary transition-colors">Terms of Service</a></li>
               </ul>
             </div>
           </div>
           <div className="mt-12 pt-8 border-t border-border/50 flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-body-sm text-muted-foreground">&copy; 2026 Quilo. All rights reserved.</p>
             <div className="flex items-center gap-4">
-              <span className="material-symbols-outlined text-[20px] text-muted-foreground hover:text-primary transition-colors cursor-pointer">chat</span>
-              <span className="material-symbols-outlined text-[20px] text-muted-foreground hover:text-primary transition-colors cursor-pointer">code</span>
-              <span className="material-symbols-outlined text-[20px] text-muted-foreground hover:text-primary transition-colors cursor-pointer">mail</span>
+              <a href="https://discord.gg" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
+                <span className="material-symbols-outlined text-[20px]">chat</span>
+              </a>
+              <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
+                <span className="material-symbols-outlined text-[20px]">code</span>
+              </a>
+              <a href="mailto:hello@quilo.io" className="text-muted-foreground hover:text-primary transition-colors">
+                <span className="material-symbols-outlined text-[20px]">mail</span>
+              </a>
             </div>
           </div>
         </div>

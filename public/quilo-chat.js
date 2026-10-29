@@ -26,13 +26,17 @@
   }
 
   var STORE_ID = script.getAttribute("data-store-id");
-  var API_URL = script.getAttribute("data-api-url") || "http://localhost:4000/api";
+  var API_URL = script.getAttribute("data-api-url");
   var PRIMARY_COLOR = script.getAttribute("data-color") || "#1f108e";
   var GREETING = script.getAttribute("data-greeting") || "Hello! How can I help you today?";
   var POSITION = script.getAttribute("data-position") || "bottom-right";
 
   if (!STORE_ID) {
     console.error("Quilo Chat: data-store-id attribute is required.");
+    return;
+  }
+  if (!API_URL) {
+    console.error("Quilo Chat: data-api-url attribute is required.");
     return;
   }
 

@@ -36,6 +36,8 @@ interface Subscription {
   status: string
   isPaid: boolean
   seats: { used: number; limit: number; plan: string }
+  lemonSqueezyId?: string
+  currentPeriodEnd?: string
 }
 
 export default function SettingsPage() {
@@ -115,7 +117,7 @@ export default function SettingsPage() {
       const res = await fetch("/api/users/me")
       if (res.ok) {
         const data = await res.json()
-        setProfile({ name: data.user?.name || "", email: data.user?.email || "", phone: "", timezone: "" })
+        setProfile({ name: data.user?.name || "", email: data.user?.email || "", phone: data.user?.phone || "", timezone: data.user?.timezone || "" })
       }
     } catch (err) {
       console.error("Failed to fetch profile:", err)
@@ -225,6 +227,61 @@ export default function SettingsPage() {
     }
   }
 
+  const handleUpgradePlan = async (variantId: number) => {
+    setSaving(prev => ({ ...prev, upgrade: true }))
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId }),
+      })
+      const data = await res.json()
+      if (res.ok && data.url) {
+        window.location.href = data.url
+      } else {
+        alert(data.error || "Failed to create checkout")
+      }
+    } catch (err) {
+      console.error("Upgrade failed:", err)
+      alert("Failed to upgrade plan")
+    } finally {
+      setSaving(prev => ({ ...prev, upgrade: false }))
+    }
+  }
+
+  const handleChangePayment = async () => {
+    alert("Payment method change would redirect to Lemon Squeezy billing portal")
+  }
+
+  const handleCancelSubscription = async () => {
+    if (!subscription?.lemonSqueezyId) return
+    if (!confirm("Cancel your subscription? You'll lose access at the end of the billing period.")) return
+    setSaving(prev => ({ ...prev, cancel: true }))
+    try {
+      const res = await fetch("/api/billing/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscriptionId: subscription.lemonSqueezyId }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        alert("Subscription cancelled")
+        fetchSubscription()
+      } else {
+        alert(data.error || "Failed to cancel subscription")
+      }
+    } catch (err) {
+      console.error("Cancel failed:", err)
+      alert("Failed to cancel subscription")
+    } finally {
+      setSaving(prev => ({ ...prev, cancel: false }))
+    }
+  }
+
+  const handleChangeAvatar = async () => {
+    alert("Avatar upload not implemented yet")
+  }
+
   const handleSaveProfile = async () => {
     setSaving(prev => ({ ...prev, profile: true }))
     try {
@@ -274,7 +331,7 @@ export default function SettingsPage() {
               <div>
                 <p className="font-semibold text-foreground">{profile.name || "User"}</p>
                 <p className="text-body-sm text-muted-foreground">{profile.email}</p>
-                <button className="text-body-sm font-medium text-primary mt-1">Change avatar</button>
+                <button onClick={handleChangeAvatar} className="text-body-sm font-medium text-primary mt-1">Change avatar</button>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -440,13 +497,13 @@ export default function SettingsPage() {
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-3 mb-6">
-              {[{ plan: "Starter", price: "$19", users: "2 users", feature: "500 returns/mo", label: "", current: false }, { plan: "Pro", price: "$49", users: "10 users", feature: "Unlimited returns", label: "Current", current: true }, { plan: "Enterprise", price: "$149", users: "Unlimited", feature: "Custom rules", label: "", current: false }].map(p => (
+              {[{ plan: "Starter", price: "$19", users: "2 users", feature: "500 returns/mo", label: "", current: false, variantId: 1 }, { plan: "Pro", price: "$49", users: "10 users", feature: "Unlimited returns", label: "Current", current: true, variantId: 2 }, { plan: "Enterprise", price: "$149", users: "Unlimited", feature: "Custom rules", label: "", current: false, variantId: 3 }].map(p => (
                 <div key={p.plan} className={`border rounded-xl p-4 text-center ${p.current ? "border-[#1f108e] dark:border-[#818cf8] bg-primary-fixed/30" : "border-border"}`}>
                   <p className="font-semibold text-foreground">{p.plan}</p>
                   <p className="text-[28px] font-bold text-primary">{p.price}<span className="text-body-md text-muted-foreground">/mo</span></p>
                   <p className="text-body-sm text-muted-foreground">{p.users}</p>
                   <p className="text-body-sm text-muted-foreground mb-3">{p.feature}</p>
-                  {p.current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button className="text-body-sm font-medium text-primary">Upgrade</button>}
+                  {p.current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button onClick={() => handleUpgradePlan(p.variantId)} disabled={saving.upgrade} className="text-body-sm font-medium text-primary disabled:opacity-50">{saving.upgrade ? "Upgrading..." : "Upgrade"}</button>}
                 </div>
               ))}
             </div>
@@ -457,12 +514,12 @@ export default function SettingsPage() {
                   <span className="material-symbols-outlined text-primary">credit_card</span>
                   <span className="text-body-md">Visa ending in 4242</span>
                 </div>
-                <button className="text-body-sm font-medium text-primary">Change</button>
+                <button onClick={handleChangePayment} className="text-body-sm font-medium text-primary">Change</button>
               </div>
             </div>
             <div className="mt-4 flex items-center justify-between text-body-sm text-muted-foreground">
               <span>Next billing date: Aug 18, 2026</span>
-              <button className="font-medium text-destructive">Cancel Subscription</button>
+              <button onClick={handleCancelSubscription} disabled={saving.cancel} className="font-medium text-destructive disabled:opacity-50">{saving.cancel ? "Cancelling..." : "Cancel Subscription"}</button>
             </div>
           </div>
         )}

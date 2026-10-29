@@ -103,6 +103,26 @@ export default function OrdersPage() {
     }
   }
 
+  const exportCSV = async () => {
+    try {
+      const res = await fetch("/api/orders/export")
+      if (res.ok) {
+        const blob = await res.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = `orders-${new Date().toISOString().split("T")[0]}.csv`
+        a.click()
+        window.URL.revokeObjectURL(url)
+      } else {
+        alert("Failed to export CSV")
+      }
+    } catch (err) {
+      console.error("Export failed:", err)
+      alert("Failed to export CSV")
+    }
+  }
+
   const analyzeWithAI = async (orderId: string) => {
     setAnalyzing(true)
     setAiAnalysis(null)
@@ -164,7 +184,7 @@ export default function OrdersPage() {
             <span className="material-symbols-outlined text-[20px]">sync</span>
             {syncing ? "Syncing..." : "Sync Orders"}
           </button>
-          <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all">
+          <button onClick={exportCSV} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all">
             <span className="material-symbols-outlined text-[20px]">download</span>
             Export CSV
           </button>

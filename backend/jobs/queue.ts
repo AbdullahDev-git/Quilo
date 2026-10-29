@@ -92,6 +92,10 @@ function getConnection(): IORedis | null {
   return connection
 }
 
+export function getRedisConnection(): IORedis | null {
+  return getConnection()
+}
+
 export function isRedisAvailable(): boolean {
   return redisAvailable
 }

@@ -3,14 +3,19 @@ dotenv.config()
 
 const nodeEnv = process.env.NODE_ENV || "development"
 
-// Fail fast on missing JWT secrets in production
-if (nodeEnv === "production") {
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-me-in-production") {
-    throw new Error("JWT_SECRET must be set to a strong value in production")
+function requireEnv(key: string): string {
+  const value = process.env[key]
+  if (!value || value.trim() === "") {
+    throw new Error(`Missing required environment variable: ${key}`)
   }
-  if (!process.env.SUPERADMIN_JWT_SECRET || process.env.SUPERADMIN_JWT_SECRET === "superadmin-change-me-in-production") {
-    throw new Error("SUPERADMIN_JWT_SECRET must be set to a strong value in production")
+  return value
+}
+
+function requireEnvInProduction(key: string): string {
+  if (nodeEnv === "production") {
+    return requireEnv(key)
   }
+  return process.env[key] || ""
 }
 
 export const config = {
@@ -20,7 +25,7 @@ export const config = {
   cookieDomain: process.env.COOKIE_DOMAIN || "",
 
   database: {
-    url: process.env.DATABASE_URL || "./quilo.db",
+    url: requireEnvInProduction("DATABASE_URL") || "./quilo.db",
   },
 
   redis: {
@@ -28,7 +33,7 @@ export const config = {
   },
 
   jwt: {
-    secret: process.env.JWT_SECRET || "change-me-in-production",
+    secret: requireEnvInProduction("JWT_SECRET"),
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   },
 
@@ -45,9 +50,9 @@ export const config = {
   },
 
   lemonSqueezy: {
-    apiKey: process.env.LEMON_SQUEEZY_API_KEY || "",
-    storeId: process.env.LEMON_SQUEEZY_STORE_ID || "",
-    webhookSecret: process.env.LEMON_SQUEEZY_WEBHOOK_SECRET || "",
+    apiKey: requireEnvInProduction("LEMON_SQUEEZY_API_KEY"),
+    storeId: requireEnvInProduction("LEMON_SQUEEZY_STORE_ID"),
+    webhookSecret: requireEnvInProduction("LEMON_SQUEEZY_WEBHOOK_SECRET"),
   },
 
   sentry: {
@@ -60,7 +65,7 @@ export const config = {
   },
 
   googleAI: {
-    apiKey: process.env.GOOGLE_AI_API_KEY || "",
+    apiKey: requireEnvInProduction("GOOGLE_AI_API_KEY"),
   },
 
   smtp: {
@@ -73,15 +78,13 @@ export const config = {
   },
 
   dashboard: {
-    // Average minutes saved per automated refund (manual handling ~9 min)
     minutesSavedPerRefund: parseFloat(process.env.MINUTES_SAVED_PER_REFUND || "9"),
   },
 
   frontendUrl: process.env.FRONTEND_URL || "http://localhost:3000",
 
-  // Superadmin auth - completely separate from merchant auth
   superadmin: {
-    jwtSecret: process.env.SUPERADMIN_JWT_SECRET || "superadmin-change-me-in-production",
+    jwtSecret: requireEnvInProduction("SUPERADMIN_JWT_SECRET"),
     jwtExpiresIn: process.env.SUPERADMIN_JWT_EXPIRES_IN || "12h",
     totpIssuer: process.env.SUPERADMIN_TOTP_ISSUER || "Quilo Superadmin",
     maxLoginAttempts: parseInt(process.env.SUPERADMIN_MAX_LOGIN_ATTEMPTS || "5", 10),

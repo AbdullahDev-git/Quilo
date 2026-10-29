@@ -77,7 +77,7 @@ export default function ChatbotPage() {
 
   const fetchSessions = async () => {
     try {
-      const res = await fetch(`/api/chat/sessions/${selectedStore}`)
+      const res = await fetch(`/api/chat/sessions/by-store/${selectedStore}`)
       const data = await res.json()
       setSessions(data)
     } catch (error) {
@@ -87,7 +87,7 @@ export default function ChatbotPage() {
 
   const fetchMessages = async () => {
     try {
-      const res = await fetch(`/api/chat/sessions/${selectedSession}/messages`)
+      const res = await fetch(`/api/chat/sessions/by-id/${selectedSession}/messages`)
       const data = await res.json()
       setMessages(data)
     } catch (error) {
@@ -124,7 +124,8 @@ export default function ChatbotPage() {
   }
 
   const copyScriptTag = () => {
-    const scriptTag = `<script src="${window.location.origin}/quilo-chat.js" data-store-id="${selectedStore}" data-api-url="${window.location.origin}/api"></script>`
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://your-domain.com/api"
+    const scriptTag = `<script src="${apiUrl.replace('/api', '')}/quilo-chat.js" data-store-id="${selectedStore}" data-api-url="${apiUrl}"></script>`
     navigator.clipboard.writeText(scriptTag)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -210,9 +211,9 @@ export default function ChatbotPage() {
                 </p>
                 <div className="relative">
                   <pre className="bg-muted p-4 rounded-lg overflow-x-auto text-sm">
-{`<script src="${typeof window !== 'undefined' ? window.location.origin : 'https://your-domain.com'}/quilo-chat.js"
+{`<script src="${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://your-domain.com'}/quilo-chat.js"
         data-store-id="${selectedStore}"
-        data-api-url="${typeof window !== 'undefined' ? window.location.origin : 'https://your-domain.com'}/api">
+        data-api-url="${process.env.NEXT_PUBLIC_API_URL || 'https://your-domain.com/api'}">
 </script>`}
                   </pre>
                   <button

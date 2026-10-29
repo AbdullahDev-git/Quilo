@@ -4,7 +4,7 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-export default function SuperadminLoginPage() {
+function SuperadminLoginPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const from = searchParams.get("from") || "/superadmin"
@@ -178,5 +178,17 @@ export default function SuperadminLoginPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+export default function SuperadminLoginPage() {
+  return (
+    <React.Suspense fallback={
+      <div className="superadmin min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-superadmin-accent" />
+      </div>
+    }>
+      <SuperadminLoginPageContent />
+    </React.Suspense>
   )
 }
