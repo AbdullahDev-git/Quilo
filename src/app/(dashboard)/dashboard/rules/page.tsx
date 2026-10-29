@@ -121,50 +121,13 @@ export default function RulesPage() {
   const [editForm, setEditForm] = React.useState<{ name: string; conditions: Condition[]; actions: RuleAction[]; logic: "all" | "any" }>({ name: "", conditions: [], actions: [], logic: "all" })
   const [deleteConfirm, setDeleteConfirm] = React.useState<Rule | null>(null)
 
-  const demoRules: Rule[] = [
-    {
-      id: "demo-1",
-      name: "High-Value Order Review",
-      conditions: [{ field: "amount", operator: "greater_than", value: "500" }],
-      actions: [{ type: "Flag for manual review", config: {} }],
-      logic: "all",
-      status: "active",
-      triggerCount: 24,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "demo-2",
-      name: "Auto-Approve Small Returns",
-      conditions: [
-        { field: "amount", operator: "less_than", value: "50" },
-        { field: "return_count_30d", operator: "less_than", value: "3" },
-      ],
-      actions: [{ type: "Auto-refund", config: {} }],
-      logic: "all",
-      status: "active",
-      triggerCount: 156,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "demo-3",
-      name: "Exchange-First for Size Issues",
-      conditions: [{ field: "reason", operator: "contains", value: "size" }],
-      actions: [{ type: "Offer exchange", config: {} }],
-      logic: "all",
-      status: "active",
-      triggerCount: 89,
-      createdAt: new Date().toISOString(),
-    },
-  ]
-
   React.useEffect(() => {
     fetch("/api/rules")
       .then((r) => r.json())
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) setRules(data)
-        else setRules(demoRules)
+        setRules(Array.isArray(data) ? data : [])
       })
-      .catch(() => setRules(demoRules))
+      .catch(() => setRules([]))
       .finally(() => setLoading(false))
   }, [])
 

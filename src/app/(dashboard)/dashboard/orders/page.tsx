@@ -38,73 +38,18 @@ export default function OrdersPage() {
   const [analyzing, setAnalyzing] = React.useState(false)
   const [storeId, setStoreId] = React.useState<string>("")
 
-  const demoOrders: Order[] = [
-    {
-      id: "1",
-      orderId: "ORD-001",
-      orderNumber: "#1001",
-      customerEmail: "ahmed@example.com",
-      customerName: "Ahmed Khan",
-      totalAmount: "4500",
-      currency: "PKR",
-      status: "pending",
-      financialStatus: "paid",
-      fulfillmentStatus: "unfulfilled",
-      lineItems: JSON.stringify([{ id: 1, title: "Cotton Shirt", quantity: 2, price: "1250", sku: "CS-001" }]),
-      returnReason: "Size too small",
-      returnStatus: "pending",
-      isFraud: "false",
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-    {
-      id: "2",
-      orderId: "ORD-002",
-      orderNumber: "#1002",
-      customerEmail: "sara@example.com",
-      customerName: "Sara Ali",
-      totalAmount: "12500",
-      currency: "PKR",
-      status: "pending",
-      financialStatus: "paid",
-      fulfillmentStatus: "unfulfilled",
-      lineItems: JSON.stringify([{ id: 2, title: "Premium Jacket", quantity: 1, price: "12500", sku: "PJ-002" }]),
-      returnReason: "Wrong color",
-      returnStatus: "flagged",
-      isFraud: "true",
-      createdAt: new Date(Date.now() - 172800000).toISOString(),
-    },
-    {
-      id: "3",
-      orderId: "ORD-003",
-      orderNumber: "#1003",
-      customerEmail: "bilal@example.com",
-      customerName: "Bilal Hassan",
-      totalAmount: "2200",
-      currency: "PKR",
-      status: "pending",
-      financialStatus: "paid",
-      fulfillmentStatus: "unfulfilled",
-      lineItems: JSON.stringify([{ id: 3, title: "Running Shoes", quantity: 1, price: "2200", sku: "RS-003" }]),
-      returnReason: "Defective product",
-      returnStatus: "auto_approved",
-      isFraud: "false",
-      createdAt: new Date(Date.now() - 259200000).toISOString(),
-    },
-  ]
-
   const fetchOrders = async () => {
     try {
       const res = await fetch("/api/orders")
       if (res.ok) {
         const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) setOrders(data)
-        else setOrders(demoOrders)
+        setOrders(Array.isArray(data) ? data : [])
       } else {
-        setOrders(demoOrders)
+        setOrders([])
       }
     } catch (err) {
       console.error("Failed to fetch orders:", err)
-      setOrders(demoOrders)
+      setOrders([])
     } finally {
       setLoading(false)
     }
@@ -187,26 +132,6 @@ export default function OrdersPage() {
         body: JSON.stringify({ status, returnStatus }),
       })
     } catch {}
-  }
-
-  const exportCSV = async () => {
-    try {
-      const res = await fetch("/api/orders/export")
-      if (res.ok) {
-        const blob = await res.blob()
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement("a")
-        a.href = url
-        a.download = `orders-${new Date().toISOString().split("T")[0]}.csv`
-        a.click()
-        window.URL.revokeObjectURL(url)
-      } else {
-        alert("Failed to export CSV")
-      }
-    } catch (err) {
-      console.error("Export failed:", err)
-      alert("Failed to export CSV")
-    }
   }
 
   const analyzeWithAI = async (orderId: string) => {

@@ -7,7 +7,6 @@ import { StatsCard } from "@/components/superadmin/stats-card"
 import { SearchInput } from "@/components/superadmin/search-input"
 import { DataTable, type Column } from "@/components/superadmin/data-table"
 import { StatusBadge } from "@/components/superadmin/status-badge"
-import { demoSuperadminUsers } from "@/lib/demo-data"
 
 interface User {
   id: string
@@ -48,54 +47,15 @@ export default function UsersPage() {
       params.set("page", String(page))
 
       const res = await fetch(`/api/superadmin/users?${params}`, { credentials: "include" })
-      // Demo mode: use demo data on 401
       if (res.status === 401) {
-        const demoUsers: User[] = demoSuperadminUsers.map(u => ({
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          createdAt: u.joined,
-          lastLoginAt: null,
-          lockedUntil: null,
-          storeCount: u.stores,
-          orderCount: u.orders,
-          status: u.status,
-        }))
-        setData({ users: demoUsers, total: demoUsers.length, page: 1, limit: 10, totalPages: 1 })
+        router.push("/superadmin/login")
         return
       }
+      if (!res.ok) throw new Error("Failed to fetch users")
       const json = await res.json()
-      // Use demo data if API returns empty
-      if (!json || !json.users || json.users.length === 0) {
-        const demoUsers: User[] = demoSuperadminUsers.map(u => ({
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          createdAt: u.joined,
-          lastLoginAt: null,
-          lockedUntil: null,
-          storeCount: u.stores,
-          orderCount: u.orders,
-          status: u.status,
-        }))
-        setData({ users: demoUsers, total: demoUsers.length, page: 1, limit: 10, totalPages: 1 })
-      } else {
-        setData(json)
-      }
+      setData(json)
     } catch {
-      // Use demo data on error
-      const demoUsers: User[] = demoSuperadminUsers.map(u => ({
-        id: u.id,
-        email: u.email,
-        name: u.name,
-        createdAt: u.joined,
-        lastLoginAt: null,
-        lockedUntil: null,
-        storeCount: u.stores,
-        orderCount: u.orders,
-        status: u.status,
-      }))
-      setData({ users: demoUsers, total: demoUsers.length, page: 1, limit: 10, totalPages: 1 })
+      setData(null)
     } finally {
       setLoading(false)
     }

@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/superadmin/page-header"
 import { SearchInput } from "@/components/superadmin/search-input"
 import { DataTable, type Column } from "@/components/superadmin/data-table"
 import { StatusBadge } from "@/components/superadmin/status-badge"
-import { demoSuperadminAuditLog } from "@/lib/demo-data"
 
 interface AuditLog {
   id: string
@@ -55,57 +54,14 @@ export default function AuditLogPage() {
       params.set("page", String(page))
 
       const res = await fetch(`/api/superadmin/audit?${params}`, { credentials: "include" })
-      // Demo mode: use demo data on 401
       if (res.status === 401) {
-        const demoLogs: AuditLog[] = demoSuperadminAuditLog.map(l => ({
-          id: l.id,
-          adminId: "1",
-          event: l.action,
-          description: l.details,
-          ipAddress: l.ip,
-          userAgent: null,
-          metadata: null,
-          createdAt: l.timestamp,
-          adminEmail: "superadmin@quilo.app",
-          adminName: "Super Admin",
-        }))
-        setData({ logs: demoLogs, total: demoLogs.length, page: 1, limit: 10, totalPages: 1 })
+        router.push("/superadmin/login")
         return
       }
       const json = await res.json()
-      // Use demo data if API returns empty
-      if (!json || !json.logs || json.logs.length === 0) {
-        const demoLogs: AuditLog[] = demoSuperadminAuditLog.map(l => ({
-          id: l.id,
-          adminId: "1",
-          event: l.action,
-          description: l.details,
-          ipAddress: l.ip,
-          userAgent: null,
-          metadata: null,
-          createdAt: l.timestamp,
-          adminEmail: "superadmin@quilo.app",
-          adminName: "Super Admin",
-        }))
-        setData({ logs: demoLogs, total: demoLogs.length, page: 1, limit: 10, totalPages: 1 })
-      } else {
-        setData(json)
-      }
+      setData(json)
     } catch {
-      // Use demo data on error
-      const demoLogs: AuditLog[] = demoSuperadminAuditLog.map(l => ({
-        id: l.id,
-        adminId: "1",
-        event: l.action,
-        description: l.details,
-        ipAddress: l.ip,
-        userAgent: null,
-        metadata: null,
-        createdAt: l.timestamp,
-        adminEmail: "superadmin@quilo.app",
-        adminName: "Super Admin",
-      }))
-      setData({ logs: demoLogs, total: demoLogs.length, page: 1, limit: 10, totalPages: 1 })
+      // error
     } finally {
       setLoading(false)
     }
