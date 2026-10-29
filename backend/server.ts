@@ -8,12 +8,16 @@ import { config } from "./config"
 import { logger } from "./config/logger"
 import { initDatabase, testConnection } from "./config/database"
 import { authenticate } from "./middleware/auth"
+import { csrfProtection, superadminCsrfProtection } from "./middleware/csrf"
+import { requirePaidPlan } from "./middleware/plan-gate"
 import authRoutes from "./routes/auth"
+import csrfRoutes from "./routes/csrf"
+import superadminCsrfRoutes from "./routes/superadmin/csrf"
 import rulesRoutes from "./routes/rules"
 import storesRoutes from "./routes/stores"
 import { handleShopifyWebhook, syncOrders } from "./controllers/shopify"
 import { handleLemonSqueezyWebhook } from "./controllers/lemon-squeezy"
-import { startWorkers } from "./jobs/queue"
+import { startWorkers, stopWorkers, getQueueHealth } from "./jobs/queue"
 import ordersRoutes from "./routes/orders"
 import analyticsRoutes from "./routes/analytics"
 import approvalsRoutes from "./routes/approvals"
@@ -40,6 +44,8 @@ import superadminAnalyticsRoutes from "./routes/superadmin/analytics"
 import superadminSupportRoutes from "./routes/superadmin/support"
 import superadminConfigRoutes from "./routes/superadmin/config"
 import shopifyAuthRoutes from "./routes/auth/shopify"
+import woocommerceAuthRoutes from "./routes/auth/woocommerce"
+import portalRoutes from "./routes/portal"
 
 const app = express()
 
@@ -68,29 +74,49 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
 })
 
+// Stricter rate limits for public/unauthenticated endpoints that trigger AI calls
+const portalLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 20, // Much stricter for public portal
+  message: { error: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
+const chatLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 30, // Stricter for chat (AI calls)
+  message: { error: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
 // Lemon Squeezy needs raw body for signature verification
 app.use("/api/webhooks/lemon-squeezy", express.raw({ type: "application/json" }))
 app.use(express.json({ limit: "2mb" }))
 
 // Routes
 app.use("/api/auth", authLimiter, authRoutes)
-app.use("/api/rules", apiLimiter, rulesRoutes)
-app.use("/api/stores", apiLimiter, storesRoutes)
-app.use("/api/orders", apiLimiter, ordersRoutes)
-app.use("/api/analytics", apiLimiter, analyticsRoutes)
-app.use("/api/approvals", apiLimiter, approvalsRoutes)
-app.use("/api/customers", apiLimiter, customersRoutes)
-app.use("/api/chat", apiLimiter, chatRoutes)
-app.use("/api/webhooks", apiLimiter, webhooksMgmtRoutes)
-app.use("/api/dashboard", apiLimiter, dashboardRoutes)
-app.use("/api/activity", apiLimiter, activityRoutes)
-app.use("/api/users", apiLimiter, usersRoutes)
-app.use("/api/integrations", apiLimiter, integrationsRoutes)
-app.use("/api/spend-caps", apiLimiter, spendCapsRoutes)
-app.use("/api/team-members", apiLimiter, teamMembersRoutes)
-app.use("/api/ai", apiLimiter, aiRoutes)
-app.use("/api/woocommerce", apiLimiter, woocommerceRoutes)
-app.use("/api/billing", apiLimiter, lemonSqueezyRoutes)
+app.use("/api/csrf", apiLimiter, csrfRoutes)
+app.use("/api/superadmin/csrf", superadminCsrfRoutes)
+app.use("/api/rules", apiLimiter, authenticate, csrfProtection, rulesRoutes)
+app.use("/api/stores", apiLimiter, authenticate, csrfProtection, storesRoutes)
+app.use("/api/orders", apiLimiter, authenticate, csrfProtection, ordersRoutes)
+app.use("/api/analytics", apiLimiter, authenticate, csrfProtection, analyticsRoutes)
+app.use("/api/approvals", apiLimiter, authenticate, csrfProtection, approvalsRoutes)
+app.use("/api/customers", apiLimiter, authenticate, csrfProtection, customersRoutes)
+app.use("/api/chat", chatLimiter, authenticate, csrfProtection, chatRoutes)
+app.use("/api/portal", portalLimiter, portalRoutes)
+app.use("/api/webhooks", apiLimiter, authenticate, csrfProtection, requirePaidPlan, webhooksMgmtRoutes)
+app.use("/api/dashboard", apiLimiter, authenticate, csrfProtection, dashboardRoutes)
+app.use("/api/activity", apiLimiter, authenticate, csrfProtection, activityRoutes)
+app.use("/api/users", apiLimiter, authenticate, csrfProtection, usersRoutes)
+app.use("/api/integrations", apiLimiter, authenticate, csrfProtection, requirePaidPlan, integrationsRoutes)
+app.use("/api/spend-caps", apiLimiter, authenticate, csrfProtection, requirePaidPlan, spendCapsRoutes)
+app.use("/api/team-members", apiLimiter, authenticate, csrfProtection, teamMembersRoutes)
+app.use("/api/ai", apiLimiter, authenticate, csrfProtection, requirePaidPlan, aiRoutes)
+app.use("/api/woocommerce", apiLimiter, authenticate, csrfProtection, woocommerceRoutes)
+app.use("/api/billing", apiLimiter, authenticate, csrfProtection, lemonSqueezyRoutes)
 
 // Superadmin routes - separate auth system with stricter rate limiting
 const superadminAuthLimiter = rateLimit({
@@ -101,29 +127,38 @@ const superadminAuthLimiter = rateLimit({
   legacyHeaders: false,
 })
 app.use("/api/superadmin/auth", superadminAuthLimiter, superadminAuthRoutes)
-app.use("/api/superadmin/dashboard", apiLimiter, superadminDashboardRoutes)
-app.use("/api/superadmin/users", apiLimiter, superadminUsersRoutes)
-app.use("/api/superadmin/stores", apiLimiter, superadminStoresRoutes)
-app.use("/api/superadmin/audit", apiLimiter, superadminAuditRoutes)
-app.use("/api/superadmin/rules", apiLimiter, superadminRulesRoutes)
-app.use("/api/superadmin/billing", apiLimiter, superadminBillingRoutes)
-app.use("/api/superadmin/analytics", apiLimiter, superadminAnalyticsRoutes)
-app.use("/api/superadmin/support", apiLimiter, superadminSupportRoutes)
-app.use("/api/superadmin/config", apiLimiter, superadminConfigRoutes)
+app.use("/api/superadmin/dashboard", apiLimiter, superadminCsrfProtection, superadminDashboardRoutes)
+app.use("/api/superadmin/users", apiLimiter, superadminCsrfProtection, superadminUsersRoutes)
+app.use("/api/superadmin/stores", apiLimiter, superadminCsrfProtection, superadminStoresRoutes)
+app.use("/api/superadmin/audit", apiLimiter, superadminCsrfProtection, superadminAuditRoutes)
+app.use("/api/superadmin/rules", apiLimiter, superadminCsrfProtection, superadminRulesRoutes)
+app.use("/api/superadmin/billing", apiLimiter, superadminCsrfProtection, superadminBillingRoutes)
+app.use("/api/superadmin/analytics", apiLimiter, superadminCsrfProtection, superadminAnalyticsRoutes)
+app.use("/api/superadmin/support", apiLimiter, superadminCsrfProtection, superadminSupportRoutes)
+app.use("/api/superadmin/config", apiLimiter, superadminCsrfProtection, superadminConfigRoutes)
 
 // Shopify OAuth routes
 app.use("/api/auth/shopify", shopifyAuthRoutes)
+
+// WooCommerce OAuth callback (public — WC-Auth server-to-server)
+app.use("/api/auth/woocommerce", woocommerceAuthRoutes)
 
 // Webhook handlers (external, no auth needed)
 app.post("/api/webhooks/shopify", handleShopifyWebhook)
 app.post("/api/webhooks/lemon-squeezy", handleLemonSqueezyWebhook)
 
 // Shopify sync (requires auth)
-app.post("/api/stores/:storeId/sync", authenticate, syncOrders)
+app.post("/api/stores/:storeId/sync", authenticate, csrfProtection, syncOrders)
 
 // Health check
-app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() })
+app.get("/api/health", async (_req, res) => {
+  const queueHealth = await getQueueHealth()
+  res.json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    redis: queueHealth.redis,
+    queues: queueHealth.queues,
+  })
 })
 
 // Global error handler
@@ -135,7 +170,64 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   })
 })
 
+function validateRequiredEnv() {
+  const required = [
+    "DATABASE_URL",
+    "JWT_SECRET",
+    "FRONTEND_URL",
+    "REDIS_URL",
+  ]
+
+  const requiredInProduction = [
+    "SUPERADMIN_JWT_SECRET",
+    "LEMON_SQUEEZY_API_KEY",
+    "LEMON_SQUEEZY_STORE_ID",
+    "LEMON_SQUEEZY_WEBHOOK_SECRET",
+    "GOOGLE_AI_API_KEY",
+    "SHOPIFY_CLIENT_ID",
+    "SHOPIFY_CLIENT_SECRET",
+  ]
+
+  const missing: string[] = []
+
+  for (const key of required) {
+    if (!process.env[key] || process.env[key].trim() === "") {
+      missing.push(key)
+    }
+  }
+
+  if (config.nodeEnv === "production") {
+    for (const key of requiredInProduction) {
+      if (!process.env[key] || process.env[key].trim() === "") {
+        missing.push(key)
+      }
+    }
+  }
+
+  if (missing.length > 0) {
+    const msg = `Missing required environment variables: ${missing.join(", ")}`
+    logger.fatal(msg)
+    throw new Error(msg)
+  }
+
+  if (config.nodeEnv === "production") {
+    if (config.jwt.secret.length < 32) {
+      throw new Error("JWT_SECRET must be at least 32 characters in production")
+    }
+    if (config.superadmin.jwtSecret.length < 32) {
+      throw new Error("SUPERADMIN_JWT_SECRET must be at least 32 characters in production")
+    }
+    if (!config.frontendUrl.startsWith("https://")) {
+      throw new Error("FRONTEND_URL must use HTTPS in production")
+    }
+  }
+
+  logger.info({ env: config.nodeEnv }, "Environment validation passed")
+}
+
 async function start() {
+  validateRequiredEnv()
+
   await initDatabase()
   const dbConnected = await testConnection()
 
@@ -143,11 +235,26 @@ async function start() {
     logger.warn("Starting without database connection. Some features will be unavailable.")
   }
 
-  startWorkers()
+  // Warn if SMTP is not configured
+  const { isEmailConfigured } = await import("./services/email")
+  if (!isEmailConfigured()) {
+    logger.warn("SMTP not configured — email notifications will be skipped. Set SMTP_USER and SMTP_PASS in .env.")
+  }
+
+  await startWorkers()
 
   app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.nodeEnv, db: dbConnected }, "Quilo API server started")
   })
+
+  // Graceful shutdown
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, "Shutdown signal received, closing workers...")
+    await stopWorkers()
+    process.exit(0)
+  }
+  process.on("SIGTERM", () => shutdown("SIGTERM"))
+  process.on("SIGINT", () => shutdown("SIGINT"))
 }
 
 start().catch((err) => logger.fatal({ err }, "Failed to start server"))

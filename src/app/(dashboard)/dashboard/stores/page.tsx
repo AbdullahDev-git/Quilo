@@ -85,6 +85,10 @@ export default function StoresPage() {
     }
   }
 
+  const handleViewDetails = (store: Store) => {
+    alert(`Store Details:\nName: ${store.name}\nDomain: ${store.domain}\nStatus: ${store.status}\nShopify Store ID: ${store.shopifyStoreId || "N/A"}\nConnected: ${formatDate(store.createdAt)}`)
+  }
+
   const getStatusBadge = (status: string) => {
     const s = status.toLowerCase()
     if (s === "active") return "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
@@ -181,7 +185,7 @@ export default function StoresPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="px-4 py-2 border border-border rounded-lg text-body-sm font-medium hover:bg-surface-container-low transition-all">View Details</button>
+                  <button onClick={() => handleViewDetails(store)} className="px-4 py-2 border border-border rounded-lg text-body-sm font-medium hover:bg-surface-container-low transition-all">View Details</button>
                   <button onClick={() => handleDisconnect(store.id)} className="px-4 py-2 border border-destructive text-destructive rounded-lg text-body-sm font-medium hover:bg-[#ffdad6] transition-all">Disconnect</button>
                 </div>
               </div>

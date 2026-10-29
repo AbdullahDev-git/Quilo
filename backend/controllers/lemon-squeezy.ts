@@ -1,4 +1,5 @@
 import { Request, Response } from "express"
+import crypto from "crypto"
 import { config } from "../config"
 import { getDb } from "../config/database"
 import { subscriptions } from "../models/schema"
@@ -10,18 +11,29 @@ const log = createContextLogger({ module: "lemon-squeezy-webhook" })
 export async function handleLemonSqueezyWebhook(req: Request, res: Response) {
   const signature = req.headers["x-signature"] as string
 
+  const secret = config.lemonSqueezy.webhookSecret
+
+  // Enforce signature verification - reject if secret not configured or signature missing/invalid
+  if (!secret) {
+    log.error("Lemon Squeezy webhook secret not configured")
+    return res.status(401).json({ error: "Webhook verification not configured" })
+  }
+
+  if (!signature) {
+    log.warn("Lemon Squeezy webhook missing signature")
+    return res.status(401).json({ error: "Missing webhook signature" })
+  }
+
   try {
     const body = JSON.stringify(req.body)
-    const secret = config.lemonSqueezy.webhookSecret
 
-    if (secret && signature) {
-      const crypto = require("crypto")
-      const hmac = crypto.createHmac("sha256", secret)
-      hmac.update(body)
-      const digest = hmac.digest("hex")
-      if (digest !== signature) {
-        return res.status(400).json({ error: "Invalid webhook signature" })
-      }
+    const hmac = crypto.createHmac("sha256", secret)
+    hmac.update(body)
+    const digest = hmac.digest("hex")
+
+    if (digest !== signature) {
+      log.warn("Lemon Squeezy webhook invalid signature")
+      return res.status(401).json({ error: "Invalid webhook signature" })
     }
 
     const event = req.body

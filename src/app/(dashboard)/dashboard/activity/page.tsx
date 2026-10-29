@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { formatTimeAgo } from "@/lib/utils"
-import { toast } from "@/components/toast"
 
 interface AuditLog {
   id: string
@@ -30,67 +29,13 @@ const eventIcons: Record<string, { icon: string; color: string }> = {
   "subscription.cancelled": { icon: "credit_card_off", color: "text-destructive" },
 }
 
-const demoLogs: AuditLog[] = [
-  {
-    id: "1",
-    event: "rule.created",
-    description: "High-Value Order Review rule created",
-    userId: "user-1",
-    storeId: "store-1",
-    metadata: null,
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
-    ipAddress: "192.168.1.1",
-  },
-  {
-    id: "2",
-    event: "rule.triggered",
-    description: "Auto-approve triggered for order #1003",
-    userId: null,
-    storeId: "store-1",
-    metadata: null,
-    createdAt: new Date(Date.now() - 7200000).toISOString(),
-    ipAddress: null,
-  },
-  {
-    id: "3",
-    event: "store.connected",
-    description: "Shopify store khan-fashion.myshopify.com connected",
-    userId: "user-1",
-    storeId: "store-1",
-    metadata: null,
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-    ipAddress: "192.168.1.1",
-  },
-  {
-    id: "4",
-    event: "user.login",
-    description: "User logged in successfully",
-    userId: "user-1",
-    storeId: null,
-    metadata: null,
-    createdAt: new Date(Date.now() - 172800000).toISOString(),
-    ipAddress: "192.168.1.1",
-  },
-  {
-    id: "5",
-    event: "order.synced",
-    description: "47 orders synced from Shopify",
-    userId: null,
-    storeId: "store-1",
-    metadata: null,
-    createdAt: new Date(Date.now() - 259200000).toISOString(),
-    ipAddress: null,
-  },
-]
-
-const filterOptions = ["All Events", "Rules", "Stores", "Orders", "Users"]
-
 export default function ActivityPage() {
   const [logs, setLogs] = React.useState<AuditLog[]>([])
+  const [filteredLogs, setFilteredLogs] = React.useState<AuditLog[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
-  const [filter, setFilter] = React.useState("All Events")
+  const [eventFilter, setEventFilter] = React.useState<string>("")
   const [showFilters, setShowFilters] = React.useState(false)
 
   React.useEffect(() => {
@@ -100,33 +45,36 @@ export default function ActivityPage() {
         return res.json()
       })
       .then((data) => {
-        if (data.logs && data.logs.length > 0) setLogs(data.logs)
-        else setLogs(demoLogs)
+        setLogs(data.logs || [])
         setLoading(false)
       })
-      .catch(() => {
-        setLogs(demoLogs)
+      .catch((err) => {
+        console.error("Activity fetch error:", err)
+        setError(err.message)
         setLoading(false)
       })
   }, [])
 
-  const filteredLogs = React.useMemo(() => {
+  React.useEffect(() => {
     let result = logs
-    if (filter !== "All Events") {
-      const prefix = filter.toLowerCase().replace(/s$/, "")
-      result = result.filter(l => l.event.startsWith(prefix))
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      result = result.filter(l =>
-        l.description.toLowerCase().includes(q) ||
-        l.event.toLowerCase().includes(q)
+    if (search) {
+      const lowerSearch = search.toLowerCase()
+      result = result.filter(log =>
+        log.event.toLowerCase().includes(lowerSearch) ||
+        log.description.toLowerCase().includes(lowerSearch) ||
+        log.userId?.toLowerCase().includes(lowerSearch) ||
+        log.storeId?.toLowerCase().includes(lowerSearch)
       )
     }
-    return result
-  }, [logs, search, filter])
+    if (eventFilter) {
+      result = result.filter(log => log.event === eventFilter)
+    }
+    setFilteredLogs(result)
+  }, [logs, search, eventFilter])
 
   const getEventIcon = (event: string) => eventIcons[event] || { icon: "history", color: "text-muted-foreground" }
+
+  const uniqueEvents = [...new Set(logs.map(log => log.event))].sort()
 
   if (loading) {
     return (
@@ -156,33 +104,28 @@ export default function ActivityPage() {
       <div className="flex gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-muted-foreground text-[20px]">search</span>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-surface-container-low rounded-lg border border-border text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30"
-            placeholder="Search activity..."
-          />
+          <input value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-10 pr-4 py-2 bg-surface-container-low rounded-lg border border-border text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30" placeholder="Search activity..." />
         </div>
         <button onClick={() => setShowFilters(!showFilters)} className="flex items-center gap-2 px-4 py-2 border border-border rounded-lg text-body-sm font-medium hover:bg-surface-container-low transition-all">
           <span className="material-symbols-outlined text-[18px]">filter_list</span>
           Filters
-          {filter !== "All Events" && (
-            <span className="px-2 py-0.5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full">1</span>
-          )}
         </button>
       </div>
 
       {showFilters && (
-        <div className="mb-4 p-3 bg-card border border-border rounded-lg flex flex-wrap gap-2">
-          {filterOptions.map((opt) => (
-            <button
-              key={opt}
-              onClick={() => { setFilter(opt); setShowFilters(false); toast(`Filtered by ${opt}`, "info") }}
-              className={`px-3 py-1.5 rounded-lg text-body-sm font-medium transition-all ${filter === opt ? "bg-primary text-primary-foreground" : "bg-surface-container-low text-on-surface-variant hover:bg-muted"}`}
-            >
-              {opt}
-            </button>
-          ))}
+        <div className="mb-4 p-4 bg-surface-container-low rounded-lg border border-border">
+          <div className="flex items-center gap-4 flex-wrap">
+            <div>
+              <label className="text-[12px] font-medium text-muted-foreground mb-1 block">Event Type</label>
+              <select value={eventFilter} onChange={e => setEventFilter(e.target.value)} className="px-3 py-2 bg-card border border-border rounded-lg text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20">
+                <option value="">All Events</option>
+                {uniqueEvents.map(event => (
+                  <option key={event} value={event}>{event}</option>
+                ))}
+              </select>
+            </div>
+            <button onClick={() => { setSearch(""); setEventFilter("") }} className="px-3 py-2 text-body-sm text-primary hover:underline">Clear Filters</button>
+          </div>
         </div>
       )}
 
@@ -199,8 +142,8 @@ export default function ActivityPage() {
             {filteredLogs.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-6 py-16 text-center text-muted-foreground">
-                  <span className="material-symbols-outlined text-[48px] block mb-2">search_off</span>
-                  No activity matches your search
+                  <span className="material-symbols-outlined text-[48px] block mb-2">history</span>
+                  {search || eventFilter ? "No matching activity" : "No activity yet"}
                 </td>
               </tr>
             ) : (

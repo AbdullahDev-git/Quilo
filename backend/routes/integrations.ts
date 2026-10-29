@@ -21,6 +21,47 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   }
 })
 
+// POST /api/integrations/:type/connect - Connect a specific integration type
+router.post("/:type/connect", async (req: AuthRequest, res: Response) => {
+  try {
+    const { type } = req.params
+    const { config } = req.body
+
+    if (!type) {
+      return res.status(400).json({ error: "Integration type is required" })
+    }
+
+    // Validate integration type
+    const validTypes = ["slack", "shipstation", "stripe", "custom"]
+    if (!validTypes.includes(type)) {
+      return res.status(400).json({ error: `Invalid integration type. Must be one of: ${validTypes.join(", ")}` })
+    }
+
+    const [existing] = await getDb().select().from(integrations).where(and(eq(integrations.userId, req.userId!), eq(integrations.type, type))).limit(1)
+
+    let integration
+    if (existing) {
+      await getDb()
+        .update(integrations)
+        .set({ config: config || {}, status: "connected", lastSyncAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+        .where(eq(integrations.id, existing.id))
+      ;[integration] = await getDb().select().from(integrations).where(eq(integrations.id, existing.id)).limit(1)
+    } else {
+      const intId = crypto.randomUUID()
+      await getDb()
+        .insert(integrations)
+        .values({ id: intId, userId: req.userId!, name: type, type, config: config || {}, status: "connected", lastSyncAt: new Date().toISOString() })
+      ;[integration] = await getDb().select().from(integrations).where(eq(integrations.id, intId)).limit(1)
+    }
+
+    log.info({ integrationId: integration.id, type, userId: req.userId }, "Integration connected")
+    return res.status(201).json(integration)
+  } catch (error) {
+    log.error({ err: error, userId: req.userId }, "Failed to connect integration")
+    return res.status(500).json({ error: "Failed to connect integration" })
+  }
+})
+
 router.post("/", validate(createIntegrationSchema), async (req: AuthRequest, res: Response) => {
   try {
     const { name, type, config } = req.body

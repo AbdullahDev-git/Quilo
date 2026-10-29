@@ -143,8 +143,6 @@ export default function OrdersPage() {
         body: JSON.stringify({ storeId }),
       })
       if (res.ok) {
-        const data = await res.json()
-        setOrders((prev) => [...prev as Order[], ...(data.synced ? [] : [])])
         fetchOrders()
         toast("Orders synced successfully", "success")
       }
@@ -189,6 +187,26 @@ export default function OrdersPage() {
         body: JSON.stringify({ status, returnStatus }),
       })
     } catch {}
+  }
+
+  const exportCSV = async () => {
+    try {
+      const res = await fetch("/api/orders/export")
+      if (res.ok) {
+        const blob = await res.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = `orders-${new Date().toISOString().split("T")[0]}.csv`
+        a.click()
+        window.URL.revokeObjectURL(url)
+      } else {
+        alert("Failed to export CSV")
+      }
+    } catch (err) {
+      console.error("Export failed:", err)
+      alert("Failed to export CSV")
+    }
   }
 
   const analyzeWithAI = async (orderId: string) => {

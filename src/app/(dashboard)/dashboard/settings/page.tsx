@@ -32,6 +32,15 @@ interface TeamMember {
   joinedAt: string | null
 }
 
+interface Subscription {
+  plan: string
+  status: string
+  isPaid: boolean
+  seats: { used: number; limit: number; plan: string }
+  lemonSqueezyId?: string
+  currentPeriodEnd?: string
+}
+
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme()
   const [tab, setTab] = React.useState("Profile")
@@ -44,6 +53,10 @@ export default function SettingsPage() {
   ])
   const [spendCaps, setSpendCaps] = React.useState<SpendCap[]>([])
   const [teamMembers, setTeamMembers] = React.useState<TeamMember[]>([])
+  const [subscription, setSubscription] = React.useState<Subscription | null>(null)
+  const [inviteEmail, setInviteEmail] = React.useState("")
+  const [inviteRole, setInviteRole] = React.useState("member")
+  const [inviteMsg, setInviteMsg] = React.useState<{ type: "success" | "error"; text: string } | null>(null)
   const [loading, setLoading] = React.useState<Record<string, boolean>>({})
   const [profile, setProfile] = React.useState({ name: "", email: "", phone: "", timezone: "" })
   const [saving, setSaving] = React.useState<Record<string, boolean>>({})
@@ -93,12 +106,23 @@ export default function SettingsPage() {
     }
   }
 
+  const fetchSubscription = async () => {
+    try {
+      const res = await fetch("/api/billing/subscription")
+      if (res.ok) {
+        setSubscription(await res.json())
+      }
+    } catch (err) {
+      console.error("Failed to fetch subscription:", err)
+    }
+  }
+
   const fetchProfile = async () => {
     try {
       const res = await fetch("/api/users/me")
       if (res.ok) {
         const data = await res.json()
-        setProfile({ name: data.user?.name || "", email: data.user?.email || "", phone: "", timezone: "" })
+        setProfile({ name: data.user?.name || "", email: data.user?.email || "", phone: data.user?.phone || "", timezone: data.user?.timezone || "" })
       }
     } catch (err) {
       console.error("Failed to fetch profile:", err)
@@ -110,6 +134,7 @@ export default function SettingsPage() {
     fetchIntegrations()
     fetchSpendCaps()
     fetchTeamMembers()
+    fetchSubscription()
   }, [])
 
   const handleIntegrationConnect = async (type: string) => {
@@ -140,13 +165,35 @@ export default function SettingsPage() {
     }
   }
 
-  const handleInviteMember = async (email: string, role: string) => {
+  const handleInviteMember = async () => {
+    if (!inviteEmail.trim()) {
+      setInviteMsg({ type: "error", text: "Please enter an email address." })
+      return
+    }
     setSaving(prev => ({ ...prev, invite: true }))
+    setInviteMsg(null)
     try {
-      const res = await fetch("/api/team-members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, role }) })
-      if (res.ok) fetchTeamMembers()
+      const res = await fetch("/api/team-members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setInviteMsg({ type: "success", text: data.emailSent ? "Invitation sent successfully!" : "Member invited (email delivery disabled)." })
+        setInviteEmail("")
+        setInviteRole("member")
+        fetchTeamMembers()
+        fetchSubscription()
+      } else if (data.code === "UPGRADE_REQUIRED") {
+        setInviteMsg({ type: "error", text: "Team members require a paid plan. Please upgrade to continue." })
+      } else if (data.code === "SEAT_LIMIT_REACHED") {
+        setInviteMsg({ type: "error", text: data.error || "Seat limit reached. Please upgrade your plan." })
+      } else {
+        setInviteMsg({ type: "error", text: data.error || "Failed to invite member." })
+      }
     } catch (err) {
-      console.error("Failed to invite member:", err)
+      setInviteMsg({ type: "error", text: "Network error. Please try again." })
     } finally {
       setSaving(prev => ({ ...prev, invite: false }))
     }
@@ -175,6 +222,61 @@ export default function SettingsPage() {
     } finally {
       setSaving(prev => ({ ...prev, [id]: false }))
     }
+  }
+
+  const handleUpgradePlan = async (variantId: number) => {
+    setSaving(prev => ({ ...prev, upgrade: true }))
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId }),
+      })
+      const data = await res.json()
+      if (res.ok && data.url) {
+        window.location.href = data.url
+      } else {
+        alert(data.error || "Failed to create checkout")
+      }
+    } catch (err) {
+      console.error("Upgrade failed:", err)
+      alert("Failed to upgrade plan")
+    } finally {
+      setSaving(prev => ({ ...prev, upgrade: false }))
+    }
+  }
+
+  const handleChangePayment = async () => {
+    alert("Payment method change would redirect to Lemon Squeezy billing portal")
+  }
+
+  const handleCancelSubscription = async () => {
+    if (!subscription?.lemonSqueezyId) return
+    if (!confirm("Cancel your subscription? You'll lose access at the end of the billing period.")) return
+    setSaving(prev => ({ ...prev, cancel: true }))
+    try {
+      const res = await fetch("/api/billing/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscriptionId: subscription.lemonSqueezyId }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        alert("Subscription cancelled")
+        fetchSubscription()
+      } else {
+        alert(data.error || "Failed to cancel subscription")
+      }
+    } catch (err) {
+      console.error("Cancel failed:", err)
+      alert("Failed to cancel subscription")
+    } finally {
+      setSaving(prev => ({ ...prev, cancel: false }))
+    }
+  }
+
+  const handleChangeAvatar = async () => {
+    alert("Avatar upload not implemented yet")
   }
 
   const handleSaveProfile = async () => {
@@ -225,7 +327,7 @@ export default function SettingsPage() {
               <div>
                 <p className="font-semibold text-foreground">{profile.name || "User"}</p>
                 <p className="text-body-sm text-muted-foreground">{profile.email}</p>
-                <button className="text-body-sm font-medium text-primary mt-1">Change avatar</button>
+                <button onClick={handleChangeAvatar} className="text-body-sm font-medium text-primary mt-1">Change avatar</button>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -404,13 +506,13 @@ export default function SettingsPage() {
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-3 mb-6">
-              {[{ plan: "Starter", price: "$19", users: "2 users", feature: "500 returns/mo", label: "", current: false }, { plan: "Pro", price: "$49", users: "10 users", feature: "Unlimited returns", label: "Current", current: true }, { plan: "Enterprise", price: "$149", users: "Unlimited", feature: "Custom rules", label: "", current: false }].map(p => (
+              {[{ plan: "Starter", price: "$19", users: "2 users", feature: "500 returns/mo", label: "", current: false, variantId: 1 }, { plan: "Pro", price: "$49", users: "10 users", feature: "Unlimited returns", label: "Current", current: true, variantId: 2 }, { plan: "Enterprise", price: "$149", users: "Unlimited", feature: "Custom rules", label: "", current: false, variantId: 3 }].map(p => (
                 <div key={p.plan} className={`border rounded-xl p-4 text-center ${p.current ? "border-[#1f108e] dark:border-[#818cf8] bg-primary-fixed/30" : "border-border"}`}>
                   <p className="font-semibold text-foreground">{p.plan}</p>
                   <p className="text-[28px] font-bold text-primary">{p.price}<span className="text-body-md text-muted-foreground">/mo</span></p>
                   <p className="text-body-sm text-muted-foreground">{p.users}</p>
                   <p className="text-body-sm text-muted-foreground mb-3">{p.feature}</p>
-                  {p.current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button className="text-body-sm font-medium text-primary">Upgrade</button>}
+                  {p.current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button onClick={() => handleUpgradePlan(p.variantId)} disabled={saving.upgrade} className="text-body-sm font-medium text-primary disabled:opacity-50">{saving.upgrade ? "Upgrading..." : "Upgrade"}</button>}
                 </div>
               ))}
             </div>
@@ -421,12 +523,12 @@ export default function SettingsPage() {
                   <span className="material-symbols-outlined text-primary">credit_card</span>
                   <span className="text-body-md">Visa ending in 4242</span>
                 </div>
-                <button className="text-body-sm font-medium text-primary">Change</button>
+                <button onClick={handleChangePayment} className="text-body-sm font-medium text-primary">Change</button>
               </div>
             </div>
             <div className="mt-4 flex items-center justify-between text-body-sm text-muted-foreground">
               <span>Next billing date: Aug 18, 2026</span>
-              <button className="font-medium text-destructive">Cancel Subscription</button>
+              <button onClick={handleCancelSubscription} disabled={saving.cancel} className="font-medium text-destructive disabled:opacity-50">{saving.cancel ? "Cancelling..." : "Cancel Subscription"}</button>
             </div>
           </div>
         )}
@@ -444,19 +546,74 @@ export default function SettingsPage() {
                   <p className="text-body-sm text-muted-foreground">Manage who has access to your Quilo workspace.</p>
                 </div>
               </div>
-              <button
-                onClick={() => {
-                  const email = prompt("Enter email to invite:")
-                  const role = prompt("Enter role (admin/member/viewer):", "member")
-                  if (email && role) handleInviteMember(email, role)
-                }}
-                disabled={saving.invite}
-                className="flex items-center gap-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-body-sm font-bold shadow-sm hover:opacity-90 transition-all disabled:opacity-50"
-              >
-                <span className="material-symbols-outlined text-[18px]">add</span>
-                Invite
-              </button>
+              {subscription?.isPaid && (
+                <div className="text-right">
+                  <p className="text-[12px] font-bold text-foreground">{subscription.seats.used}/{subscription.seats.limit} seats</p>
+                  <p className="text-[11px] text-muted-foreground capitalize">{subscription.plan} plan</p>
+                </div>
+              )}
             </div>
+
+            {/* Plan Gate: Free plan → Upgrade CTA */}
+            {subscription && !subscription.isPaid && (
+              <div className="mb-6 p-5 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
+                <div className="flex items-start gap-3">
+                  <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[22px] mt-0.5">workspace_premium</span>
+                  <div>
+                    <p className="font-semibold text-amber-800 dark:text-amber-200 text-body-md">Team members require a paid plan</p>
+                    <p className="text-body-sm text-amber-700 dark:text-amber-300 mt-1">
+                      Upgrade to Starter or Pro to invite teammates and share your workspace.
+                    </p>
+                    <a
+                      href="/dashboard/billing"
+                      className="inline-flex items-center gap-1 mt-3 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[12px] font-bold transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">upgrade</span>
+                      Upgrade Plan
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Invite Form: visible only on paid plan */}
+            {subscription?.isPaid && (
+              <div className="mb-6 p-4 rounded-xl bg-surface-container-low border border-border">
+                <p className="text-[12px] font-bold text-foreground mb-3">Invite a team member</p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={e => setInviteEmail(e.target.value)}
+                    placeholder="teammate@company.com"
+                    className="flex-1 px-3 py-2 bg-card border border-border rounded-lg text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20"
+                  />
+                  <select
+                    value={inviteRole}
+                    onChange={e => setInviteRole(e.target.value)}
+                    className="px-3 py-2 bg-card border border-border rounded-lg text-body-sm text-foreground outline-none"
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="manager">Manager</option>
+                    <option value="member">Member</option>
+                  </select>
+                  <button
+                    onClick={handleInviteMember}
+                    disabled={saving.invite}
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-[12px] font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                  >
+                    {saving.invite ? "Sending..." : "Send Invite"}
+                  </button>
+                </div>
+                {inviteMsg && (
+                  <p className={`text-body-sm mt-2 ${inviteMsg.type === "success" ? "text-green-600 dark:text-green-400" : "text-destructive"}`}>
+                    {inviteMsg.text}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Members List */}
             {teamMembers.length === 0 && loading.teamMembers ? (
               <div className="flex items-center justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -465,7 +622,9 @@ export default function SettingsPage() {
               <div className="text-center py-16 text-muted-foreground">
                 <span className="material-symbols-outlined text-[48px]">group</span>
                 <p className="text-body-md mt-2">No team members yet</p>
-                <p className="text-body-sm mt-1">Invite your first team member above</p>
+                <p className="text-body-sm mt-1">
+                  {subscription?.isPaid ? "Invite your first team member above" : "Upgrade your plan to add team members"}
+                </p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -477,6 +636,9 @@ export default function SettingsPage() {
                         <p className="font-medium text-foreground text-body-md">{m.name || "Pending"}</p>
                         <p className="text-body-sm text-muted-foreground">{m.email}</p>
                       </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${m.status === "active" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"}`}>
+                        {m.status}
+                      </span>
                     </div>
                     <div className="flex items-center gap-3">
                       <select
@@ -485,10 +647,9 @@ export default function SettingsPage() {
                         disabled={saving[m.id]}
                         className="text-[12px] bg-surface-container-low border border-border rounded-lg px-3 py-1.5 outline-none text-foreground"
                       >
-                        <option value="owner">Owner</option>
                         <option value="admin">Admin</option>
+                        <option value="manager">Manager</option>
                         <option value="member">Member</option>
-                        <option value="viewer">Viewer</option>
                       </select>
                       <button
                         onClick={() => handleRemoveMember(m.id)}

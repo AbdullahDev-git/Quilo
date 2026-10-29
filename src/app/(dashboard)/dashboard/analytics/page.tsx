@@ -2,19 +2,21 @@
 
 import * as React from "react"
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts"
-import { toast } from "@/components/toast"
 
 interface ReturnDistribution {
   exchange: number
   storeCredit: number
   refund: number
+  flagged: number
   totalUnits: number
+  counts: { exchange: number; storeCredit: number; refund: number; flagged: number }
 }
 
 interface ProfitRecoveryPoint {
   day: string
   actual: number
   projected: number
+  count: number
 }
 
 interface TopProduct {
@@ -26,99 +28,158 @@ interface TopProduct {
   returnRate: string
 }
 
+interface ActionTypePerf {
+  type: string
+  count: number
+  success: number
+  failed: number
+}
+
+interface ActionPerformance {
+  total: number
+  successful: number
+  failed: number
+  verified: number
+  successRate: string
+  verificationRate: string
+  byType: ActionTypePerf[]
+}
+
 interface AnalyticsData {
+  period: { days: number; start: string; end: string; chart: string }
   totalMarginProtected: number
   marginChange: number
+  previousMarginProtected: number
   exchangeRate: number
   netRetentionValue: number
   returnDistribution: ReturnDistribution
   profitRecovery: ProfitRecoveryPoint[]
   topReturnedProducts: TopProduct[]
+  actionPerformance: ActionPerformance
   totalOrders: number
+  periodOrders: number
   activeRules: number
   connectedStores: number
 }
 
-const DONUT_COLORS = ["#1e3a5f", "#2563eb", "#93c5fd"]
-
-const demoData: AnalyticsData = {
-  totalMarginProtected: 2845000,
-  marginChange: 18,
-  exchangeRate: 42,
-  netRetentionValue: 1250000,
-  returnDistribution: {
-    exchange: 35,
-    storeCredit: 25,
-    refund: 40,
-    totalUnits: 428,
-  },
-  profitRecovery: [
-    { day: "Week 1", actual: 45000, projected: 40000 },
-    { day: "Week 2", actual: 52000, projected: 48000 },
-    { day: "Week 3", actual: 61000, projected: 55000 },
-    { day: "Week 4", actual: 78000, projected: 62000 },
-  ],
-  topReturnedProducts: [
-    { name: "Cotton Kurta", sku: "CK-001", category: "Ethnic Wear", quantity: 89, recovery: 450000, returnRate: "12.5" },
-    { name: "Running Shoes", sku: "RS-002", category: "Footwear", quantity: 67, recovery: 380000, returnRate: "8.3" },
-    { name: "Premium Jacket", sku: "PJ-003", category: "Outerwear", quantity: 45, recovery: 520000, returnRate: "15.2" },
-    { name: "Silk Scarf", sku: "SS-004", category: "Accessories", quantity: 38, recovery: 120000, returnRate: "6.1" },
-  ],
-  totalOrders: 2847,
-  activeRules: 12,
-  connectedStores: 3,
+const DONUT_COLORS = ["#1f108e", "#62fae3", "#f59e0b", "#ef4444"]
+const ACTION_TYPE_LABELS: Record<string, string> = {
+  refund: "Refund",
+  exchange: "Exchange",
+  "offer exchange": "Exchange",
+  issue_store_credit: "Store Credit",
+  "issue store credit": "Store Credit",
+  issue_discount: "Discount",
+  flag_for_review: "Flagged for Review",
+  "flag for manual review": "Flagged for Review",
+  escalate: "Escalated",
+  deny: "Denied",
+  pause_automation: "Paused",
+  send_email: "Email Sent",
+  send_sms: "SMS Sent",
+  create_ticket: "Ticket Created",
 }
 
-const dateRanges = [
-  { label: "Last 7 days", value: "7d" },
-  { label: "Last 30 days", value: "30d" },
-  { label: "Last 90 days", value: "90d" },
-  { label: "This year", value: "year" },
-]
+function labelActionType(type: string): string {
+  if (ACTION_TYPE_LABELS[type]) return ACTION_TYPE_LABELS[type]
+  const lower = type.toLowerCase()
+  if (lower.includes("exchange")) return "Exchange"
+  if (lower.includes("refund")) return "Refund"
+  if (lower.includes("credit") || lower.includes("discount")) return "Store Credit"
+  if (lower.includes("flag") || lower.includes("review")) return "Flagged for Review"
+  return type
+}
+
+function formatDateRange(days: number): string {
+  const end = new Date()
+  const start = new Date()
+  start.setDate(start.getDate() - days)
+  return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} - ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+}
 
 export default function AnalyticsPage() {
   const [data, setData] = React.useState<AnalyticsData | null>(null)
   const [loading, setLoading] = React.useState(true)
+  const [days, setDays] = React.useState(30)
   const [chartView, setChartView] = React.useState<"Daily" | "Weekly">("Daily")
-  const [dateRange, setDateRange] = React.useState("30d")
-  const [showDatePicker, setShowDatePicker] = React.useState(false)
+  const [exporting, setExporting] = React.useState(false)
 
-  React.useEffect(() => {
-    fetch("/api/analytics")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data && data.returnDistribution) setData(data)
-        else setData(demoData)
-        setLoading(false)
-      })
-      .catch(() => {
-        setData(demoData)
-        setLoading(false)
-      })
+  const fetchData = React.useCallback(async (periodDays: number, chart: string) => {
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/analytics?days=${periodDays}&chart=${chart.toLowerCase()}`)
+      const json = await res.json()
+      setData(json)
+    } catch {
+      setData(null)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  const exportReport = () => {
+  React.useEffect(() => {
+    fetchData(days, chartView)
+  }, [days, chartView, fetchData])
+
+  // Export CSV
+  const handleExport = () => {
     if (!data) return
-    const report = {
-      period: dateRange,
-      totalMarginProtected: data.totalMarginProtected,
-      exchangeRate: data.exchangeRate,
-      netRetentionValue: data.netRetentionValue,
-      returnDistribution: data.returnDistribution,
-      topProducts: data.topReturnedProducts,
-      generatedAt: new Date().toISOString(),
+    setExporting(true)
+    try {
+      const rows: string[] = []
+      rows.push("Metric,Value")
+      rows.push(`Period (days),${data.period.days}`)
+      rows.push(`Total Margin Protected,${data.totalMarginProtected}`)
+      rows.push(`Margin Change (%),${data.marginChange}`)
+      rows.push(`Previous Period Margin,${data.previousMarginProtected}`)
+      rows.push(`Exchange Rate (%),${data.exchangeRate}`)
+      rows.push(`Net Retention Value,${data.netRetentionValue}`)
+      rows.push(`Total Orders,${data.totalOrders}`)
+      rows.push(`Period Orders,${data.periodOrders}`)
+      rows.push(`Active Rules,${data.activeRules}`)
+      rows.push(`Connected Stores,${data.connectedStores}`)
+      rows.push("")
+      rows.push("Return Distribution,%")
+      rows.push(`Exchange,${data.returnDistribution.exchange}`)
+      rows.push(`Store Credit,${data.returnDistribution.storeCredit}`)
+      rows.push(`Refund,${data.returnDistribution.refund}`)
+      rows.push(`Flagged,${data.returnDistribution.flagged}`)
+      rows.push("")
+      if (data.actionPerformance.total > 0) {
+        rows.push("Action Performance,Count")
+        rows.push(`Total Actions,${data.actionPerformance.total}`)
+        rows.push(`Successful,${data.actionPerformance.successful}`)
+        rows.push(`Failed,${data.actionPerformance.failed}`)
+        rows.push(`Verified,${data.actionPerformance.verified}`)
+        rows.push(`Success Rate (%),${data.actionPerformance.successRate}`)
+        rows.push("")
+        rows.push("Action Type,Count,Success,Failed")
+        data.actionPerformance.byType.forEach((a) => {
+          rows.push(`${labelActionType(a.type)},${a.count},${a.success},${a.failed}`)
+        })
+        rows.push("")
+      }
+      if (data.topReturnedProducts.length > 0) {
+        rows.push("Top Returned Products")
+        rows.push("Product,SKU,Quantity,Recovery,Return Rate (%)")
+        data.topReturnedProducts.forEach((p) => {
+          rows.push(`${p.name},${p.sku},${p.quantity},${p.recovery},${p.returnRate}`)
+        })
+      }
+
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `quilo-analytics-${days}d.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setExporting(false)
     }
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "analytics-report.json"
-    a.click()
-    URL.revokeObjectURL(url)
-    toast("Analytics report exported successfully", "success")
   }
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="flex items-center justify-center py-20">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -130,50 +191,54 @@ export default function AnalyticsPage() {
     return (
       <div className="text-center py-16 text-muted-foreground">
         <p className="text-body-md">No analytics data available yet.</p>
+        <p className="text-body-sm mt-2">Connect a store and process some returns to see insights.</p>
       </div>
     )
   }
 
   const donutData = [
-    { name: "Exchange", value: data.returnDistribution.exchange },
-    { name: "Store Credit", value: data.returnDistribution.storeCredit },
-    { name: "Refund", value: data.returnDistribution.refund },
-  ]
+    { name: "Exchange", value: data.returnDistribution.counts.exchange },
+    { name: "Store Credit", value: data.returnDistribution.counts.storeCredit },
+    { name: "Refund", value: data.returnDistribution.counts.refund },
+    { name: "Flagged", value: data.returnDistribution.counts.flagged },
+  ].filter((d) => d.value > 0)
 
-  const selectedRangeLabel = dateRanges.find(d => d.value === dateRange)?.label || "Last 30 days"
+  const marginTrendUp = data.marginChange >= 0
 
   return (
     <>
       {/* Header */}
-      <div className="flex justify-between items-start mb-8">
+      <div className="flex justify-between items-start mb-8 flex-wrap gap-4">
         <div>
           <h2 className="text-[32px] font-semibold text-foreground tracking-tight">Analytics & Reports</h2>
           <p className="text-body-md text-on-surface-variant mt-1">Optimize your return operations with real-time margin insights.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <button onClick={() => setShowDatePicker(!showDatePicker)} className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-lg text-body-sm text-foreground hover:bg-surface-container-low transition-all">
-              <span className="material-symbols-outlined text-[18px] text-muted-foreground">calendar_today</span>
-              <span>{selectedRangeLabel}</span>
-              <span className="material-symbols-outlined text-[16px] text-muted-foreground">expand_more</span>
-            </button>
-            {showDatePicker && (
-              <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-lg shadow-lg z-20 py-1">
-                {dateRanges.map((d) => (
-                  <button
-                    key={d.value}
-                    onClick={() => { setDateRange(d.value); setShowDatePicker(false); toast(`Showing data for ${d.label}`, "info") }}
-                    className={`w-full text-left px-4 py-2 text-body-sm hover:bg-surface-container-low transition-colors ${dateRange === d.value ? "text-primary font-semibold" : "text-foreground"}`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            )}
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Date range selector */}
+          <div className="flex items-center gap-1 bg-card border border-border rounded-lg p-1">
+            {[7, 30, 90].map((d) => (
+              <button
+                key={d}
+                onClick={() => setDays(d)}
+                className={`px-3 py-1.5 text-[12px] font-semibold rounded-md transition-all ${
+                  days === d ? "bg-primary text-primary-foreground" : "text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                {d}D
+              </button>
+            ))}
           </div>
-          <button onClick={exportReport} className="flex items-center gap-2 px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-body-sm font-medium hover:bg-[#162d4a] transition-all">
-            <span className="material-symbols-outlined text-[18px]">download</span>
-            Export
+          <div className="flex items-center gap-2 px-3 py-2 bg-card border border-border rounded-lg text-body-sm text-foreground">
+            <span className="material-symbols-outlined text-[16px] text-muted-foreground">calendar_today</span>
+            <span className="text-[12px]">{formatDateRange(days)}</span>
+          </div>
+          <button
+            onClick={handleExport}
+            disabled={exporting}
+            className="flex items-center gap-2 px-4 py-2 bg-[#1f108e] text-white rounded-lg text-body-sm font-medium hover:opacity-90 transition-all disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-[16px]">{exporting ? "hourglass_empty" : "download"}</span>
+            Export CSV
           </button>
         </div>
       </div>
@@ -184,13 +249,15 @@ export default function AnalyticsPage() {
         <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
           <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Total Margin Protected</p>
           <div className="flex items-end gap-3">
-            <p className="text-[32px] font-bold text-foreground tracking-tight">PKR {data.totalMarginProtected.toLocaleString()}</p>
-            <span className="flex items-center gap-1 text-[13px] font-semibold text-emerald-600 mb-1">
-              <span className="material-symbols-outlined text-[16px]">trending_up</span>
-              +{data.marginChange}%
+            <p className="text-[32px] font-bold text-foreground tracking-tight">${data.totalMarginProtected.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+            <span className={`flex items-center gap-1 text-[13px] font-semibold mb-1 ${marginTrendUp ? "text-emerald-600" : "text-red-500"}`}>
+              <span className="material-symbols-outlined text-[16px]">{marginTrendUp ? "trending_up" : "trending_down"}</span>
+              {marginTrendUp ? "+" : ""}{data.marginChange}%
             </span>
           </div>
-          <p className="text-[12px] text-muted-foreground mt-2">Vs. previous 30-day period</p>
+          <p className="text-[12px] text-muted-foreground mt-2">
+            Vs. previous {days}-day period (${data.previousMarginProtected.toLocaleString()})
+          </p>
         </div>
 
         {/* Exchange Rate */}
@@ -209,9 +276,9 @@ export default function AnalyticsPage() {
                 <path
                   d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                   fill="none"
-                  stroke="#2563eb"
+                  stroke="#1f108e"
                   strokeWidth="3"
-                  strokeDasharray={`${data.exchangeRate}, 100`}
+                  strokeDasharray={`${Math.min(data.exchangeRate, 100)}, 100`}
                   strokeLinecap="round"
                 />
               </svg>
@@ -222,12 +289,65 @@ export default function AnalyticsPage() {
         {/* Net Retention Value */}
         <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
           <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Net Retention Value</p>
-          <p className="text-[32px] font-bold text-foreground tracking-tight">PKR {data.netRetentionValue.toLocaleString()}</p>
+          <p className="text-[32px] font-bold text-foreground tracking-tight">${data.netRetentionValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
           <div className="flex items-center gap-2 mt-3">
             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] font-semibold rounded">savings</span>
+            <span className="text-[11px] text-muted-foreground">from exchanges & store credits</span>
           </div>
         </div>
       </div>
+
+      {/* Action Performance Banner */}
+      {data.actionPerformance.total > 0 && (
+        <div className="bg-card p-6 rounded-xl border border-border shadow-sm mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-foreground">Automation Performance</h3>
+            <span className="text-[12px] text-muted-foreground">{data.actionPerformance.total} actions in last {days} days</span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="bg-surface-container-low rounded-lg p-4">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Success Rate</p>
+              <p className="text-[24px] font-bold text-emerald-600">{data.actionPerformance.successRate}%</p>
+            </div>
+            <div className="bg-surface-container-low rounded-lg p-4">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Verified</p>
+              <p className="text-[24px] font-bold text-foreground">{data.actionPerformance.verified}</p>
+            </div>
+            <div className="bg-surface-container-low rounded-lg p-4">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Failed</p>
+              <p className="text-[24px] font-bold text-red-500">{data.actionPerformance.failed}</p>
+            </div>
+            <div className="bg-surface-container-low rounded-lg p-4">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Verification Rate</p>
+              <p className="text-[24px] font-bold text-foreground">{data.actionPerformance.verificationRate}%</p>
+            </div>
+          </div>
+          {data.actionPerformance.byType.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-border/50">
+                    <th className="px-4 py-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Action Type</th>
+                    <th className="px-4 py-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Total</th>
+                    <th className="px-4 py-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Success</th>
+                    <th className="px-4 py-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Failed</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {data.actionPerformance.byType.map((a) => (
+                    <tr key={a.type}>
+                      <td className="px-4 py-2 text-[13px] text-foreground font-medium">{labelActionType(a.type)}</td>
+                      <td className="px-4 py-2 text-[13px] text-foreground">{a.count}</td>
+                      <td className="px-4 py-2 text-[13px] text-emerald-600">{a.success}</td>
+                      <td className="px-4 py-2 text-[13px] text-red-500">{a.failed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
@@ -235,52 +355,52 @@ export default function AnalyticsPage() {
         <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
           <div className="flex items-center justify-between mb-6">
             <h3 className="font-semibold text-foreground">Return Distribution</h3>
-            <button className="text-muted-foreground hover:text-foreground">
-              <span className="material-symbols-outlined text-[20px]">more_vert</span>
-            </button>
           </div>
-          <div className="flex items-center gap-8">
-            <div className="w-40 h-40">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={donutData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={70}
-                    paddingAngle={2}
-                    dataKey="value"
-                  >
-                    {donutData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={DONUT_COLORS[index]} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
+          {donutData.length === 0 ? (
+            <div className="flex items-center justify-center h-48 text-muted-foreground text-body-sm">
+              No return data yet for this period.
             </div>
-            <div className="flex-1">
-              <p className="text-[28px] font-bold text-foreground">{data.returnDistribution.totalUnits.toLocaleString()}</p>
-              <p className="text-[12px] text-muted-foreground mb-4">Total Units</p>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#1e3a5f]" />
-                  <span className="text-[13px] text-foreground">Exchange</span>
-                  <span className="text-[13px] font-semibold text-foreground ml-auto">{data.returnDistribution.exchange}%</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />
-                  <span className="text-[13px] text-foreground">Store Credit</span>
-                  <span className="text-[13px] font-semibold text-foreground ml-auto">{data.returnDistribution.storeCredit}%</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#93c5fd]" />
-                  <span className="text-[13px] text-foreground">Refund</span>
-                  <span className="text-[13px] font-semibold text-foreground ml-auto">{data.returnDistribution.refund}%</span>
+          ) : (
+            <div className="flex items-center gap-8">
+              <div className="w-40 h-40">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={70}
+                      paddingAngle={2}
+                      dataKey="value"
+                    >
+                      {donutData.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={DONUT_COLORS[index]} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex-1">
+                <p className="text-[28px] font-bold text-foreground">{data.returnDistribution.totalUnits.toLocaleString()}</p>
+                <p className="text-[12px] text-muted-foreground mb-4">Total Return Units</p>
+                <div className="space-y-2">
+                  {[
+                    { label: "Exchange", value: data.returnDistribution.exchange, count: data.returnDistribution.counts.exchange, color: "#1f108e" },
+                    { label: "Store Credit", value: data.returnDistribution.storeCredit, count: data.returnDistribution.counts.storeCredit, color: "#62fae3" },
+                    { label: "Refund", value: data.returnDistribution.refund, count: data.returnDistribution.counts.refund, color: "#f59e0b" },
+                    { label: "Flagged", value: data.returnDistribution.flagged, count: data.returnDistribution.counts.flagged, color: "#ef4444" },
+                  ].filter((item) => item.count > 0).map((item) => (
+                    <div key={item.label} className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                      <span className="text-[13px] text-foreground">{item.label}</span>
+                      <span className="text-[13px] font-semibold text-foreground ml-auto">{item.value}% ({item.count})</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Profit Recovery Over Time */}
@@ -288,13 +408,13 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <h3 className="font-semibold text-foreground">Profit Recovery Over Time</h3>
-              <p className="text-[12px] text-muted-foreground">Projected vs Actual Recovery</p>
+              <p className="text-[12px] text-muted-foreground">Actual recovery with running average projection</p>
             </div>
             <div className="flex gap-1 bg-surface-container-low p-1 rounded-lg">
-              {["Daily", "Weekly"].map((view) => (
+              {(["Daily", "Weekly"] as const).map((view) => (
                 <button
                   key={view}
-                  onClick={() => setChartView(view as "Daily" | "Weekly")}
+                  onClick={() => setChartView(view)}
                   className={`px-3 py-1 text-[11px] font-semibold rounded-md transition-all ${chartView === view ? "bg-card text-primary shadow-sm" : "text-on-surface-variant hover:text-primary"}`}
                 >
                   {view}
@@ -302,31 +422,39 @@ export default function AnalyticsPage() {
               ))}
             </div>
           </div>
-          <div className="h-48">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.profitRecovery}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5eeff" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} tickFormatter={(v) => `PKR ${(v / 1000).toFixed(0)}k`} />
-                <Tooltip
-                  contentStyle={{ borderRadius: "8px", border: "1px solid #e5eeff", fontSize: "12px" }}
-                  formatter={(value) => [`PKR ${Number(value).toLocaleString()}`, ""]}
-                />
-                <Line type="monotone" dataKey="projected" stroke="#93c5fd" strokeWidth={2} strokeDasharray="5 5" dot={false} name="Projected" />
-                <Line type="monotone" dataKey="actual" stroke="#1e3a5f" strokeWidth={2} dot={{ fill: "#1e3a5f", r: 4 }} name="Actual" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex items-center justify-center gap-6 mt-4">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-0.5 bg-[#1e3a5f]" />
-              <span className="text-[11px] text-muted-foreground">Actual Recovery</span>
+          {data.profitRecovery.length === 0 || data.profitRecovery.every((p) => p.actual === 0) ? (
+            <div className="flex items-center justify-center h-48 text-muted-foreground text-body-sm">
+              No recovery data yet for this period.
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-0.5 bg-[#93c5fd] border-dashed" />
-              <span className="text-[11px] text-muted-foreground">Projected Recovery</span>
-            </div>
-          </div>
+          ) : (
+            <>
+              <div className="h-48">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={data.profitRecovery}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5eeff" />
+                    <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} />
+                    <YAxis tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: "8px", border: "1px solid #e5eeff", fontSize: "12px" }}
+                      formatter={(value, name) => [`$${Number(value).toLocaleString()}`, name]}
+                    />
+                    <Line type="monotone" dataKey="projected" stroke="#93c5fd" strokeWidth={2} strokeDasharray="5 5" dot={false} name="Projected" />
+                    <Line type="monotone" dataKey="actual" stroke="#1f108e" strokeWidth={2} dot={{ fill: "#1f108e", r: 4 }} name="Actual" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex items-center justify-center gap-6 mt-4">
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-0.5 bg-[#1f108e]" />
+                  <span className="text-[11px] text-muted-foreground">Actual Recovery</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-0.5 bg-[#93c5fd] border-dashed" />
+                  <span className="text-[11px] text-muted-foreground">Projected (Running Avg)</span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -334,49 +462,53 @@ export default function AnalyticsPage() {
       <div className="bg-card rounded-xl border border-border shadow-sm">
         <div className="flex items-center justify-between p-6 border-b border-border">
           <h3 className="font-semibold text-foreground">Top Returned Products</h3>
-          <button onClick={() => toast("Full report view coming soon", "info")} className="text-[13px] font-medium text-primary hover:text-primary/80 transition-all">
-            View All Report
-          </button>
+          <span className="text-[12px] text-muted-foreground">Last {days} days</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-border/50">
-                <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Product</th>
-                <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">SKU</th>
-                <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Return Rate</th>
-                <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Quantity</th>
-                <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Potential Recovery</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {data.topReturnedProducts.map((product, i) => (
-                <tr key={i} className="hover:bg-background transition-colors">
-                  <td className="px-6 py-4">
-                    <div>
-                      <p className="text-[13px] font-medium text-foreground">{product.name}</p>
-                      <p className="text-[11px] text-muted-foreground">{product.category}</p>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-[13px] text-muted-foreground font-mono">{product.sku}</td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-primary rounded-full"
-                          style={{ width: `${Math.min(parseFloat(product.returnRate), 100)}%` }}
-                        />
-                      </div>
-                      <span className="text-[13px] font-medium text-foreground">{product.returnRate}%</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-[13px] text-foreground">{product.quantity.toLocaleString()} Units</td>
-                  <td className="px-6 py-4 text-[13px] font-medium text-foreground">PKR {product.recovery.toLocaleString()}</td>
+        {data.topReturnedProducts.length === 0 ? (
+          <div className="p-12 text-center text-muted-foreground text-body-sm">
+            No returned products in this period yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border/50">
+                  <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Product</th>
+                  <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">SKU</th>
+                  <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Return Rate</th>
+                  <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Quantity</th>
+                  <th className="px-6 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Potential Recovery</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {data.topReturnedProducts.map((product, i) => (
+                  <tr key={i} className="hover:bg-background transition-colors">
+                    <td className="px-6 py-4">
+                      <div>
+                        <p className="text-[13px] font-medium text-foreground">{product.name}</p>
+                        <p className="text-[11px] text-muted-foreground">{product.category}</p>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-[13px] text-muted-foreground font-mono">{product.sku}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-primary rounded-full"
+                            style={{ width: `${Math.min(parseFloat(product.returnRate), 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-[13px] font-medium text-foreground">{product.returnRate}%</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-[13px] text-foreground">{product.quantity.toLocaleString()} Units</td>
+                    <td className="px-6 py-4 text-[13px] font-medium text-foreground">${product.recovery.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </>
   )

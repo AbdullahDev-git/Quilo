@@ -1,11 +1,10 @@
 
+
 "use client"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { formatTimeAgo, formatCurrency } from "@/lib/utils"
-import { toast } from "@/components/toast"
-import { demoDashboardData } from "@/lib/demo-data"
 
 interface DashboardData {
   stats: {
@@ -38,37 +37,31 @@ interface DashboardData {
 }
 
 const statCards = [
-  { title: "Refunds Processed", key: "refundsProcessed", icon: "payments", iconBg: "bg-primary-fixed", iconColor: "text-primary", change: "+12.5%" },
-  { title: "Money Saved via Exchanges", key: "moneySaved", icon: "swap_horiz", iconBg: "bg-[#62fae3]/30", iconColor: "text-secondary", change: "+18.3%" },
-  { title: "Hours Saved", key: "hoursSaved", icon: "timer", iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/15", iconColor: "text-[#752c00] dark:text-[#ffdbcc]", change: "+8.7%" },
-  { title: "Pending Approvals", key: "pendingApprovals", icon: "pending_actions", iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/15", iconColor: "text-[#752c00] dark:text-[#ffdbcc]", change: "+3.2%" },
+  { title: "Refunds Processed", key: "refundsProcessed", icon: "payments", iconBg: "bg-primary-fixed", iconColor: "text-primary" },
+  { title: "Money Saved via Exchanges", key: "moneySaved", icon: "swap_horiz", iconBg: "bg-[#62fae3]/30", iconColor: "text-secondary" },
+  { title: "Hours Saved", key: "hoursSaved", icon: "timer", iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/15", iconColor: "text-[#752c00] dark:text-[#ffdbcc]" },
+  { title: "Pending Approvals", key: "pendingApprovals", icon: "pending_actions", iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/15", iconColor: "text-[#752c00] dark:text-[#ffdbcc]" },
 ]
 
 export default function DashboardPage() {
-  const router = useRouter()
   const [data, setData] = React.useState<DashboardData | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+  const router = useRouter()
 
   React.useEffect(() => {
     fetch("/api/dashboard")
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error("Failed to fetch")
+          const err = await res.json().catch(() => ({ error: "Failed to fetch" }))
+          throw new Error(err.error || "Failed to fetch dashboard data")
         }
         return res.json()
       })
-      .then((fetched) => {
-        // Use demo data if API returns empty data
-        if (!fetched || !fetched.stats || (fetched.recentActivity && fetched.recentActivity.length === 0)) {
-          setData(demoDashboardData)
-        } else {
-          setData(fetched)
-        }
-      })
-      .catch(() => {
-        // On error, use demo data for prototype
-        setData(demoDashboardData)
+      .then(setData)
+      .catch((err) => {
+        console.error("Dashboard fetch error:", err)
+        setError(err.message)
       })
       .finally(() => setLoading(false))
   }, [])
@@ -81,7 +74,15 @@ export default function DashboardPage() {
     )
   }
 
-  // No error state needed - we use demo data as fallback
+  if (error) {
+    return (
+      <div className="text-center py-16 text-muted-foreground">
+        <span className="material-symbols-outlined text-[48px]">error</span>
+        <p className="text-body-md mt-2">Failed to load dashboard</p>
+        <p className="text-body-sm mt-1">{error}</p>
+      </div>
+    )
+  }
 
   const flaggedCount = data?.stats.flaggedCount || "0"
 
@@ -94,7 +95,10 @@ export default function DashboardPage() {
             {flaggedCount} item{flaggedCount !== "1" ? "s" : ""} flagged for fraud review
           </p>
         </div>
-        <button onClick={() => router.push("/dashboard/approval-queue")} className="px-4 py-1.5 bg-[#752c00] text-white rounded-lg text-[12px] font-medium tracking-[0.05em] hover:bg-[#511c00] transition-colors">
+        <button
+          onClick={() => router.push("/dashboard/approval-queue")}
+          className="px-4 py-1.5 bg-[#752c00] text-white rounded-lg text-[12px] font-medium tracking-[0.05em] hover:bg-[#511c00] transition-colors"
+        >
           Review Now
         </button>
       </div>
@@ -108,7 +112,6 @@ export default function DashboardPage() {
                 <div className={`p-2 rounded-lg ${m.iconBg} ${m.iconColor}`}>
                   <span className="material-symbols-outlined">{m.icon}</span>
                 </div>
-                <span className="text-secondary font-semibold text-xs">{m.change}</span>
               </div>
               <h3 className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1">{m.title}</h3>
               <p className="text-[24px] font-semibold text-foreground tracking-tight">{value}</p>
@@ -182,7 +185,10 @@ export default function DashboardPage() {
                 ))
               )}
             </div>
-            <button onClick={() => router.push("/dashboard/settings")} className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-border rounded-lg text-body-sm text-on-surface-variant hover:bg-surface-container-low transition-colors">
+            <button
+              onClick={() => router.push("/dashboard/connect-store")}
+              className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-border rounded-lg text-body-sm text-on-surface-variant hover:bg-surface-container-low transition-colors"
+            >
               <span className="material-symbols-outlined text-[18px]">add</span>
               Connect Store
             </button>

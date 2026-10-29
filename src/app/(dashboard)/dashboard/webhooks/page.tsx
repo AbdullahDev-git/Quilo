@@ -9,14 +9,25 @@ interface Webhook {
   status: string
   lastDeliveryAt: string
   createdAt: string
+  storeId?: string
+  storeName?: string
+}
+
+interface Store {
+  id: string
+  name: string
+  domain: string
+  status: string
 }
 
 export default function WebhooksPage() {
   const [webhooks, setWebhooks] = React.useState<Webhook[]>([])
+  const [stores, setStores] = React.useState<Store[]>([])
   const [loading, setLoading] = React.useState(true)
   const [showCreate, setShowCreate] = React.useState(false)
   const [topic, setTopic] = React.useState("")
   const [endpoint, setEndpoint] = React.useState("")
+  const [storeId, setStoreId] = React.useState("")
   const [creating, setCreating] = React.useState(false)
 
   const fetchWebhooks = async () => {
@@ -33,8 +44,21 @@ export default function WebhooksPage() {
     }
   }
 
+  const fetchStores = async () => {
+    try {
+      const res = await fetch("/api/stores")
+      if (res.ok) {
+        const data = await res.json()
+        setStores(data.filter((s: Store) => s.status === "active"))
+      }
+    } catch (err) {
+      console.error("Failed to fetch stores:", err)
+    }
+  }
+
   React.useEffect(() => {
     fetchWebhooks()
+    fetchStores()
   }, [])
 
   const createWebhook = async () => {
@@ -43,13 +67,17 @@ export default function WebhooksPage() {
       const res = await fetch("/api/webhooks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, endpoint, status: "active" }),
+        body: JSON.stringify({ topic, endpoint, status: "active", storeId }),
       })
       if (res.ok) {
         setTopic("")
         setEndpoint("")
+        setStoreId("")
         setShowCreate(false)
         fetchWebhooks()
+      } else {
+        const error = await res.json()
+        alert(error.error || "Failed to create webhook")
       }
     } catch (err) {
       console.error("Failed to create webhook:", err)
@@ -63,6 +91,10 @@ export default function WebhooksPage() {
     if (res.ok) fetchWebhooks()
   }
 
+  const handleConfigure = (wh: Webhook) => {
+    alert(`Configure Webhook:\nTopic: ${wh.topic}\nEndpoint: ${wh.endpoint}\nStatus: ${wh.status}\nStore: ${wh.storeName || wh.storeId}\n\nEdit functionality would open a modal to update topic/endpoint/status.`)
+  }
+
   const statusBadge = (status: string) => {
     const s = status.toLowerCase()
     if (s === "active") return "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
@@ -74,6 +106,16 @@ export default function WebhooksPage() {
     return (
       <div className="flex items-center justify-center py-20">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    )
+  }
+
+  if (stores.length === 0) {
+    return (
+      <div className="text-center py-16 text-muted-foreground">
+        <span className="material-symbols-outlined text-[48px]">store</span>
+        <p className="text-body-md mt-2">No active stores connected.</p>
+        <p className="text-body-sm mt-1">Connect a store first to create webhooks.</p>
       </div>
     )
   }
@@ -101,16 +143,30 @@ export default function WebhooksPage() {
               </button>
             </div>
             <div className="mb-4">
+              <label className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1.5 block">Store</label>
+              <select
+                value={storeId}
+                onChange={(e) => setStoreId(e.target.value)}
+                className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30"
+                required
+              >
+                <option value="">Select a store...</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.domain})</option>
+                ))}
+              </select>
+            </div>
+            <div className="mb-4">
               <label className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1.5 block">Topic</label>
-              <input value={topic} onChange={(e) => setTopic(e.target.value)} className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30" placeholder="orders/create" />
+              <input value={topic} onChange={(e) => setTopic(e.target.value)} className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30" placeholder="orders/create" required />
             </div>
             <div className="mb-6">
               <label className="text-[12px] tracking-[0.05em] font-medium text-on-surface-variant mb-1.5 block">Endpoint URL</label>
-              <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30" placeholder="https://your-server.com/webhook" />
+              <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="w-full px-4 py-2.5 bg-surface-container-low border border-border rounded-lg text-body-md text-foreground focus:outline-none focus:ring-2 focus:ring-[#1f108e]/20 dark:focus:ring-[#818cf8]/30" placeholder="https://your-server.com/webhook" required />
             </div>
             <div className="flex justify-end gap-3">
               <button onClick={() => setShowCreate(false)} className="px-5 py-2.5 text-body-md font-bold text-muted-foreground hover:text-foreground transition-all">Cancel</button>
-              <button onClick={createWebhook} disabled={creating || !topic.trim() || !endpoint.trim()} className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all disabled:opacity-50">
+              <button onClick={createWebhook} disabled={creating || !topic.trim() || !endpoint.trim() || !storeId.trim()} className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all disabled:opacity-50">
                 {creating ? "Creating..." : "Create Webhook"}
               </button>
             </div>
@@ -138,11 +194,12 @@ export default function WebhooksPage() {
                       <span className={`px-3 py-0.5 text-[11px] font-bold uppercase tracking-tight rounded-full ${statusBadge(wh.status)}`}>{wh.status}</span>
                     </div>
                     <p className="text-body-sm text-muted-foreground">{wh.endpoint}</p>
+                    <p className="text-body-sm text-muted-foreground">Store: {wh.storeName || wh.storeId || "Unknown"}</p>
                     <p className="text-body-sm text-muted-foreground">Last delivery: {wh.lastDeliveryAt ? new Date(wh.lastDeliveryAt).toLocaleString() : "N/A"}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="px-4 py-2 border border-border rounded-lg text-body-sm font-medium hover:bg-surface-container-low transition-all">Configure</button>
+                  <button onClick={() => handleConfigure(wh)} className="px-4 py-2 border border-border rounded-lg text-body-sm font-medium hover:bg-surface-container-low transition-all">Configure</button>
                   <button onClick={() => deleteWebhook(wh.id)} className="px-4 py-2 border border-border rounded-lg text-body-sm font-medium text-destructive hover:bg-[#ffdad6] transition-all">Delete</button>
                 </div>
               </div>
