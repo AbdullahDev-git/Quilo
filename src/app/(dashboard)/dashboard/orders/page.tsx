@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { toast } from "@/components/toast"
+import { formatMoney } from "@/lib/currency"
 
 interface OrderItem {
   id: number
@@ -29,6 +30,15 @@ interface Order {
   createdAt: string
 }
 
+interface TimelineEvent {
+  id: string
+  actionType: string
+  status: string
+  details?: string | null
+  createdAt: string
+  ruleNum?: number | null
+}
+
 export default function OrdersPage() {
   const [orders, setOrders] = React.useState<Order[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -37,6 +47,10 @@ export default function OrdersPage() {
   const [aiAnalysis, setAiAnalysis] = React.useState<any>(null)
   const [analyzing, setAnalyzing] = React.useState(false)
   const [storeId, setStoreId] = React.useState<string>("")
+  const [timeline, setTimeline] = React.useState<TimelineEvent[]>([])
+  const [triggeredRule, setTriggeredRule] = React.useState<string | null>(null)
+  const [timelineLoading, setTimelineLoading] = React.useState(false)
+  const [approving, setApproving] = React.useState(false)
 
   const fetchOrders = async () => {
     try {
@@ -66,6 +80,26 @@ export default function OrdersPage() {
       }
     } catch (err) {
       console.error("Failed to fetch stores:", err)
+    }
+  }
+
+  const fetchTimeline = async (orderId: string) => {
+    setTimelineLoading(true)
+    try {
+      const res = await fetch(`/api/orders/${orderId}/timeline`)
+      if (res.ok) {
+        const data = await res.json()
+        setTimeline(data.timeline || [])
+        setTriggeredRule(data.triggeredRule || null)
+      } else {
+        setTimeline([])
+        setTriggeredRule(null)
+      }
+    } catch {
+      setTimeline([])
+      setTriggeredRule(null)
+    } finally {
+      setTimelineLoading(false)
     }
   }
 
@@ -105,7 +139,7 @@ export default function OrdersPage() {
       o.orderNumber || o.orderId,
       o.customerName || o.customerEmail,
       o.customerEmail,
-      `${o.currency} ${o.totalAmount}`,
+      `${formatMoney(o.totalAmount, { currency: o.currency })}`,
       o.status,
       o.returnStatus,
       o.returnReason || "N/A",
@@ -132,6 +166,26 @@ export default function OrdersPage() {
         body: JSON.stringify({ status, returnStatus }),
       })
     } catch {}
+  }
+
+  const approveAndRefund = async (id: string) => {
+    setApproving(true)
+    try {
+      const res = await fetch(`/api/approvals/${id}/approve`, { method: "POST" })
+      if (res.ok) {
+        toast("Return approved and refund processed", "success")
+        fetchOrders()
+        fetchTimeline(id)
+        setSelected(null)
+      } else {
+        const data = await res.json().catch(() => ({}))
+        toast(data.error || "Failed to approve refund", "error")
+      }
+    } catch {
+      toast("Failed to approve refund", "error")
+    } finally {
+      setApproving(false)
+    }
   }
 
   const analyzeWithAI = async (orderId: string) => {
@@ -215,7 +269,7 @@ export default function OrdersPage() {
           </thead>
           <tbody className="divide-y divide-border/50">
             {orders.map((order) => (
-              <tr key={order.id} onClick={() => { setSelected(order); setAiAnalysis(null) }} className={`hover:bg-muted transition-colors cursor-pointer ${selected?.id === order.id ? "bg-surface-container-low" : ""}`}>
+              <tr key={order.id} onClick={() => { setSelected(order); setAiAnalysis(null); fetchTimeline(order.id) }} className={`hover:bg-muted transition-colors cursor-pointer ${selected?.id === order.id ? "bg-surface-container-low" : ""}`}>
                 <td className="px-6 py-4 font-mono text-[13px] font-bold text-primary">{order.orderNumber || order.orderId}</td>
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-3">
@@ -239,7 +293,7 @@ export default function OrdersPage() {
                     {order.returnStatus}
                   </span>
                 </td>
-                <td className="px-6 py-4 font-medium text-body-md">{order.currency} {order.totalAmount}</td>
+                <td className="px-6 py-4 font-medium text-body-md">{formatMoney(order.totalAmount, { currency: order.currency })}</td>
                 <td className="px-6 py-4 text-right">
                   <span className="material-symbols-outlined text-muted-foreground">chevron_right</span>
                 </td>
@@ -293,7 +347,7 @@ export default function OrdersPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-body-sm text-muted-foreground">Total Amount</span>
-                  <span className="text-body-md font-semibold text-foreground">{selected.currency} {selected.totalAmount}</span>
+                  <span className="text-body-md font-semibold text-foreground">{formatMoney(selected.totalAmount, { currency: selected.currency })}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-body-sm text-muted-foreground">Financial Status</span>
@@ -322,15 +376,49 @@ export default function OrdersPage() {
                         <p className="text-body-md font-medium text-foreground">{item.title}</p>
                         <p className="text-body-sm text-muted-foreground">SKU: {item.sku || "N/A"} · Qty: {item.quantity}</p>
                       </div>
-                      <span className="text-body-md font-medium text-foreground">{selected.currency} {item.price}</span>
+                      <span className="text-body-md font-medium text-foreground">{formatMoney(item.price, { currency: selected.currency })}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-body-sm font-bold text-muted-foreground uppercase tracking-wider">Automation Timeline</h4>
+                  {triggeredRule && (
+                    <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Rule: {triggeredRule}</span>
+                  )}
+                </div>
+                {timelineLoading ? (
+                  <div className="flex items-center justify-center py-6">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary" />
+                  </div>
+                ) : timeline.length === 0 ? (
+                  <p className="text-body-sm text-muted-foreground py-3">No automated actions recorded for this order yet.</p>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {timeline.map((entry: any) => (
+                      <div key={entry.id} className="flex items-start gap-3 py-2 px-3 bg-surface-container-low rounded-lg">
+                        <span className={`material-symbols-outlined text-[18px] mt-0.5 ${entry.status === "success" || entry.status === "logged" ? "text-secondary" : entry.status === "skipped" ? "text-muted-foreground" : "text-destructive"}`}>
+                          {entry.status === "skipped" ? "rule" : entry.type === "audit" ? "history" : "bolt"}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-body-sm font-medium text-foreground">
+                            {entry.action}
+                            {entry.rule && <span className="text-muted-foreground font-normal"> — {entry.rule}</span>}
+                          </p>
+                          {entry.detail && <p className="text-[12px] text-muted-foreground truncate">{entry.detail}</p>}
+                        </div>
+                        <span className="text-[11px] text-muted-foreground whitespace-nowrap">{new Date(entry.createdAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-3">
-                <button onClick={() => { updateStatus(selected.id, "refunded", "approved"); setSelected(null) }} className="w-full px-4 py-3 bg-primary text-primary-foreground rounded-lg text-body-md font-bold hover:opacity-90 transition-all">
-                  Approve & Process Refund
+                <button onClick={() => approveAndRefund(selected.id)} disabled={approving} className="w-full px-4 py-3 bg-primary text-primary-foreground rounded-lg text-body-md font-bold hover:opacity-90 transition-all disabled:opacity-50">
+                  {approving ? "Processing..." : "Approve & Process Refund"}
                 </button>
                 <button onClick={() => { updateStatus(selected.id, "pending", "exchange_offered"); setSelected(null) }} className="w-full px-4 py-3 border border-border text-foreground rounded-lg text-body-md font-medium hover:bg-surface-container-low transition-all">
                   Offer Exchange

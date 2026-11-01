@@ -1,4 +1,6 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Quilo
+
+Returns-automation platform for Shopify & WooCommerce merchants (Next.js frontend + Express backend + PostgreSQL).
 
 ## Getting Started
 
@@ -18,7 +20,48 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font) for Vercel.
+
+## Demo / Sample Data
+
+The repo ships an idempotent seeder that populates the database with a realistic demo
+dataset through the **same tables and API routes the real app uses**. Every seeded row
+is marked `is_sample='true'` so it can be removed without touching real data.
+
+```bash
+# Populate sample data (safe to re-run; wipes previous sample rows first)
+npm run seed:demo
+
+# Remove ONLY sample rows (is_sample='true'); real data is never touched
+npm run seed:reset
+```
+
+### Demo logins (printed at the end of `npm run seed:demo`)
+
+| Role       | Email             | Password       |
+| ---------- | ----------------- | -------------- |
+| Merchant   | `demo@quilo.app`  | `DemoPass123!` |
+| Superadmin | `admin@quilo.io`  | `SuperAdmin123!` |
+
+What gets seeded:
+
+- 1 demo merchant (Pro plan) with 3 team members (Owner, Admin, Member)
+- 3 stores: Shopify (active), WooCommerce (active), 1 with `error` status for health monitoring
+- 28 orders over 90 days (mixed statuses, 2-4 line items, PKR amounts)
+- Returns across all reasons (damaged, wrong size, not as described, changed mind)
+  with refund / exchange / store-credit / partial-refund outcomes
+- Repeat returners (3+ returns in 30 days), 10 approval-queue cases with
+  risk computed from real signals, 8 IF/AND/THEN rules (priorities 1-8) whose
+  trigger counts come from real `action_logs`
+- Spend caps with non-zero "spent so far" (recorded via the real spend-cap service)
+- Activity/audit entries for rule triggers, refunds, flags and approvals
+- ~12 platform merchants across Starter ($29) / Pro ($79) / Enterprise ($199)
+  including cancelled and past-due subscriptions, 5 support tickets,
+  announcements and feature flags for the superadmin screens
+
+The logged-in demo account can also load account-scoped sample data from the
+empty dashboard via **"Load sample data"**, which calls the real
+`POST /api/demo/seed` API route.
 
 ## Learn More
 

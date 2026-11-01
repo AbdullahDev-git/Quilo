@@ -1,154 +1,111 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
-const mockDb = {
-  select: vi.fn().mockReturnThis(),
-  from: vi.fn().mockReturnThis(),
-  where: vi.fn().mockReturnThis(),
-  insert: vi.fn().mockReturnThis(),
-  values: vi.fn().mockReturnThis(),
-  update: vi.fn().mockReturnThis(),
-  set: vi.fn().mockReturnThis(),
-  limit: vi.fn().mockReturnThis(),
-  execute: vi.fn(),
+// Chainable mock matching the real Drizzle query builder usage:
+// db.select().from().where().limit(1) → thenable resolving to rows
+// db.insert().values()                → thenable
+function createMockDb() {
+  const state: { selectRows: any[]; insertCalls: any[] } = { selectRows: [], insertCalls: [] }
+
+  const selectChain = {
+    from: () => ({
+      where: () => ({
+        limit: () => Promise.resolve(state.selectRows),
+      }),
+    }),
+  }
+
+  const insertChain = {
+    values: (values: any) => {
+      state.insertCalls.push(values)
+      return Promise.resolve()
+    },
+  }
+
+  const db = {
+    select: vi.fn(() => selectChain),
+    insert: vi.fn(() => insertChain),
+  }
+
+  return { db, state }
 }
+
+let mock = createMockDb()
 
 vi.mock("../config/database", () => ({
-  getDb: () => mockDb,
+  getDb: () => mock.db,
 }))
 
-vi.mock("../models/schema", () => ({
-  actionLogs: {
-    id: "id",
-    userId: "user_id",
-    storeId: "store_id",
-    orderId: "order_id",
-    ruleId: "rule_id",
-    actionType: "action_type",
-    status: "status",
-    verified: "verified",
-  },
+vi.mock("../config/currency", () => ({
+  APP_CURRENCY: "PKR",
+  CURRENCY_SYMBOL: "Rs.",
+  formatMoney: (amount: number | string) => `Rs.${amount}`,
 }))
 
-import { getDb } from "../config/database"
+vi.mock("../config/logger", () => ({
+  createContextLogger: () => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }),
+}))
 
-// Mock the duplicate prevention logic
-async function checkDuplicateAction(
-  db: any,
-  userId: string,
-  orderId: string,
-  ruleId: string,
-  actionType: string
-): Promise<{ isDuplicate: boolean; existingAction?: any }> {
-  const existing = await db
-    .select()
-    .from({ actionLogs: {} })
-    .where(
-      // Simplified where clause for test
-      ""
-    )
-    .limit(1)
+vi.mock("../jobs/queue", () => ({
+  addEmailJob: vi.fn().mockResolvedValue(true),
+  addWebhookDelivery: vi.fn().mockResolvedValue(true),
+}))
 
-  // In real implementation, this would check:
-  // eq(actionLogs.userId, userId),
-  // eq(actionLogs.orderId, orderId),
-  // eq(actionLogs.ruleId, ruleId),
-  // eq(actionLogs.actionType, actionType),
-  // eq(actionLogs.status, "success")
+import { checkDuplicateAction } from "../services/rules-engine"
 
-  return { isDuplicate: false, existingAction: existing[0] }
-}
-
-async function recordAction(
-  db: any,
-  userId: string,
-  orderId: string,
-  ruleId: string,
-  actionType: string,
-  status: "pending" | "success" | "failed" | "skipped" = "pending"
-): Promise<any> {
-  const actionId = "action-" + Math.random().toString(36).substr(2, 9)
-  await db.insert({ actionLogs: {} }).values({
-    id: actionId,
-    userId,
-    orderId,
-    ruleId,
-    actionType,
-    status,
-    verified: "false",
-  })
-  return { id: actionId, userId, orderId, ruleId, actionType, status }
-}
-
+// Simple in-memory action log store simulating the real table semantics:
+// duplicate = same user + order + actionType with status "success"
 describe("Duplicate Prevention", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    mock = createMockDb()
   })
 
   describe("checkDuplicateAction", () => {
-    it("returns false when no duplicate exists", async () => {
-      mockDb.execute.mockResolvedValueOnce([])
-
-      const result = await checkDuplicateAction(mockDb, "user-1", "order-1", "rule-1", "refund")
-      expect(result.isDuplicate).toBe(false)
+    it("returns false when no successful action exists", async () => {
+      mock.state.selectRows = []
+      const isDuplicate = await checkDuplicateAction(mock.db, "user-1", "order-1", "Auto-refund")
+      expect(isDuplicate).toBe(false)
     })
 
-    it("returns true when duplicate exists", async () => {
-      mockDb.execute.mockResolvedValueOnce([{ id: "existing-action", status: "success" }])
-
-      const result = await checkDuplicateAction(mockDb, "user-1", "order-1", "rule-1", "refund")
-      expect(result.isDuplicate).toBe(true)
-      expect(result.existingAction).toBeDefined()
-    })
-  })
-
-  describe("recordAction", () => {
-    it("records new action with pending status", async () => {
-      mockDb.execute.mockResolvedValueOnce([])
-
-      const action = await recordAction(mockDb, "user-1", "order-1", "rule-1", "refund", "pending")
-      expect(action.userId).toBe("user-1")
-      expect(action.orderId).toBe("order-1")
-      expect(action.ruleId).toBe("rule-1")
-      expect(action.actionType).toBe("refund")
-      expect(action.status).toBe("pending")
+    it("returns true when a successful action exists for the same order and type", async () => {
+      mock.state.selectRows = [{ id: "existing-action", status: "success" }]
+      const isDuplicate = await checkDuplicateAction(mock.db, "user-1", "order-1", "Auto-refund")
+      expect(isDuplicate).toBe(true)
     })
 
-    it("records action with success status", async () => {
-      mockDb.execute.mockResolvedValueOnce([])
-
-      const action = await recordAction(mockDb, "user-1", "order-1", "rule-1", "refund", "success")
-      expect(action.status).toBe("success")
+    it("different action types are independent", async () => {
+      // A successful "Offer exchange" should not block "Auto-refund"
+      // (the where clause includes actionType, so the DB returns [] for Auto-refund)
+      mock.state.selectRows = []
+      const isDuplicate = await checkDuplicateAction(mock.db, "user-1", "order-1", "Auto-refund")
+      expect(isDuplicate).toBe(false)
     })
 
-    it("records action with failed status", async () => {
-      mockDb.execute.mockResolvedValueOnce([])
+    it("end-to-end flow: first refund allowed, second blocked", async () => {
+      // 1st call: nothing logged yet
+      mock.state.selectRows = []
+      let isDuplicate = await checkDuplicateAction(mock.db, "user-1", "order-1", "Auto-refund")
+      expect(isDuplicate).toBe(false)
 
-      const action = await recordAction(mockDb, "user-1", "order-1", "rule-1", "refund", "failed")
-      expect(action.status).toBe("failed")
-    })
+      // Action executes and is logged as success
+      mock.state.insertCalls = []
+      await mock.db.insert().values({
+        userId: "user-1",
+        orderId: "order-1",
+        actionType: "Auto-refund",
+        status: "success",
+        verified: "false",
+      })
+      expect(mock.state.insertCalls).toHaveLength(1)
 
-    it("records action with skipped status", async () => {
-      mockDb.execute.mockResolvedValueOnce([])
-
-      const action = await recordAction(mockDb, "user-1", "order-1", "rule-1", "refund", "skipped")
-      expect(action.status).toBe("skipped")
-    })
-  })
-
-  describe("end-to-end duplicate prevention flow", () => {
-    it("prevents duplicate refund for same order/rule", async () => {
-      // First check - no duplicate
-      mockDb.execute.mockResolvedValueOnce([])
-      let result = await checkDuplicateAction(mockDb, "user-1", "order-1", "rule-1", "refund")
-      expect(result.isDuplicate).toBe(false)
-
-      // Record the action
-      await recordAction(mockDb, "user-1", "order-1", "rule-1", "refund", "success")
-
-      // Second check - duplicate exists
-      mockDb.execute.mockResolvedValueOnce([{ id: "existing-action", status: "success" }])
-      result = await checkDuplicateAction(mockDb, "user-1", "order-1", "rule-1", "refund")
-      expect(result.isDuplicate).toBe(true)
+      // 2nd call: the successful action now exists
+      mock.state.selectRows = [{ id: "log-1", status: "success" }]
+      isDuplicate = await checkDuplicateAction(mock.db, "user-1", "order-1", "Auto-refund")
+      expect(isDuplicate).toBe(true)
     })
   })
 })

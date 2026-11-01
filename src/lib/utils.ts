@@ -1,5 +1,8 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { formatMoney, APP_CURRENCY } from "@/lib/currency"
+
+export { formatMoney, APP_CURRENCY }
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -13,18 +16,12 @@ export function formatDate(date: Date | string) {
   }).format(new Date(date))
 }
 
-export function formatCurrency(amount: number, currency = "USD") {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amount)
+export function formatCurrency(amount: number, currency = APP_CURRENCY) {
+  return formatMoney(amount, { currency })
 }
 
 export function formatCompactCurrency(amount: number): string {
-  if (amount >= 1000) {
-    return `$${(amount / 1000).toFixed(1)}k`
-  }
-  return `$${amount.toFixed(2)}`
+  return formatMoney(amount, { compact: true })
 }
 
 export function formatTimeAgo(date: Date | string): string {

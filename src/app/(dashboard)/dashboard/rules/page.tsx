@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { toast } from "@/components/toast"
+import { formatMoney } from "@/lib/currency"
 
 interface Condition {
   field: string
@@ -38,23 +39,23 @@ interface Template {
 const templates: Template[] = [
   {
     name: "High-Volume Template",
-    desc: "Auto-approve returns for frequently returned items under $50",
+    desc: `Auto-approve returns for frequently returned items under ${formatMoney(2000)}`,
     icon: "rocket_launch",
     iconBg: "bg-primary-fixed",
     iconColor: "text-primary",
     preset: {
-      conditions: [{ field: "amount", operator: "less_than", value: "50" }, { field: "return_count_30d", operator: "less_than", value: "3" }],
+      conditions: [{ field: "amount", operator: "less_than", value: "2000" }, { field: "return_count_30d", operator: "less_than", value: "3" }],
       actions: [{ type: "Auto-refund", config: {} }],
     },
   },
   {
     name: "High-Value Template",
-    desc: "Flag orders over $500 for manual review before refund",
+    desc: `Flag orders over ${formatMoney(15000)} for manual review before refund`,
     icon: "workspace_premium",
     iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/20",
     iconColor: "text-[#752c00] dark:text-[#ffdbcc]",
     preset: {
-      conditions: [{ field: "amount", operator: "greater_than", value: "500" }, { field: "customer_tier", operator: "equals", value: "standard" }],
+      conditions: [{ field: "amount", operator: "greater_than", value: "15000" }, { field: "customer_tier", operator: "equals", value: "standard" }],
       actions: [{ type: "Flag for manual review", config: {} }],
     },
   },
@@ -77,7 +78,7 @@ const templates: Template[] = [
     iconColor: "text-primary",
     preset: {
       conditions: [{ field: "reason", operator: "contains", value: "size" }, { field: "in_stock", operator: "equals", value: "true" }],
-      actions: [{ type: "Offer exchange", config: {} }],
+      actions: [{ type: "Offer exchange", config: { discountPercent: 10, windowDays: 30 } }],
     },
   },
 ]
@@ -385,7 +386,7 @@ export default function RulesPage() {
                   onChange={(e) => setAiPrompt(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && generateWithAI()}
                   className="flex-1 px-3 py-2 bg-card border border-[#c4b5fd]/30 dark:border-[#818cf8]/20 rounded-lg text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#6d28d9]/20"
-                  placeholder="e.g. Auto-refund orders under $30 from US customers"
+                  placeholder="e.g. Auto-refund orders under Rs. 3,000 from Karachi customers"
                   disabled={aiLoading}
                 />
                 <button

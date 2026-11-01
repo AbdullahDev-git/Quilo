@@ -5,6 +5,7 @@ import { AuthRequest, authenticate } from "../middleware/auth"
 import { eq, desc, and, sql } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
 import { config } from "../config"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "dashboard" })
 const router = Router()
@@ -58,7 +59,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     return res.json({
       stats: {
         refundsProcessed: String(refundsProcessed),
-        moneySaved: formatCurrency(moneySaved),
+        moneySaved: formatMoney(moneySaved, { compact: true }),
         hoursSaved: `${Math.round(hoursSaved)}h`,
         pendingApprovals: String(pendingApprovals),
         flaggedCount: String(flaggedCount),
@@ -79,13 +80,6 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     return res.status(500).json({ error: "Failed to fetch dashboard data" })
   }
 })
-
-function formatCurrency(amount: number): string {
-  if (amount >= 1000) {
-    return `$${(amount / 1000).toFixed(1)}k`
-  }
-  return `$${amount.toFixed(2)}`
-}
 
 function formatTimeAgo(date: Date): string {
   const now = new Date()

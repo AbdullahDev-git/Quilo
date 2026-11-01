@@ -1,6 +1,6 @@
 import { Router, Response } from "express"
 import { getDb } from "../config/database"
-import { orders, stores } from "../models/schema"
+import { orders, stores, actionLogs, auditLogs } from "../models/schema"
 import { AuthRequest, authenticate } from "../middleware/auth"
 import { eq, and } from "drizzle-orm"
 import { ShopifyService } from "../services/shopify"
@@ -44,6 +44,73 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   } catch (error) {
     log.error({ err: error, orderId: req.params.id }, "Failed to fetch order")
     return res.status(500).json({ error: "Failed to fetch order" })
+  }
+})
+
+// Automated-action timeline for the Order Details panel
+router.get("/:id/timeline", async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params
+    const [order] = await getDb()
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, id), eq(orders.userId, req.userId!)))
+      .limit(1)
+
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" })
+    }
+
+    const [orderActionLogs, orderAuditLogs] = await Promise.all([
+      getDb()
+        .select()
+        .from(actionLogs)
+        .where(and(eq(actionLogs.userId, req.userId!), eq(actionLogs.orderId, order.orderId)))
+        .orderBy(actionLogs.createdAt),
+      getDb()
+        .select()
+        .from(auditLogs)
+        .where(and(eq(auditLogs.userId, req.userId!)))
+        .orderBy(auditLogs.createdAt),
+    ])
+
+    const orderNumber = order.orderNumber || order.orderId
+    const relatedAudit = orderAuditLogs.filter((a: { metadata: unknown; description: string | null }) => {
+      const meta = a.metadata as Record<string, unknown> | null
+      const desc = `${a.description || ""}`
+      return (
+        (meta && (meta.orderId === order.id || meta.orderNumber === orderNumber)) ||
+        desc.includes(orderNumber)
+      )
+    })
+
+    const timeline = [
+      ...orderActionLogs.map((a: { id: string; actionType: string; ruleName: string | null; status: string; errorMessage: string | null; verified: string | null; createdAt: string }) => ({
+        id: a.id,
+        type: "action" as const,
+        action: a.actionType,
+        rule: a.ruleName,
+        status: a.status,
+        detail: a.errorMessage,
+        verified: a.verified,
+        createdAt: a.createdAt,
+      })),
+      ...relatedAudit.map((a: { id: string; event: string; description: string | null; createdAt: string }) => ({
+        id: a.id,
+        type: "audit" as const,
+        action: a.event,
+        rule: undefined as string | undefined,
+        status: "logged",
+        detail: a.description,
+        verified: undefined as boolean | undefined,
+        createdAt: a.createdAt,
+      })),
+    ].sort((a: { createdAt: string }, b: { createdAt: string }) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+
+    return res.json({ timeline, triggeredRule: orderActionLogs.find((a: { ruleName: string | null }) => a.ruleName)?.ruleName || null })
+  } catch (error) {
+    log.error({ err: error, orderId: req.params.id }, "Failed to fetch order timeline")
+    return res.status(500).json({ error: "Failed to fetch order timeline" })
   }
 })
 

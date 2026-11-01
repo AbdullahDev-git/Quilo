@@ -6,6 +6,7 @@ import { getDb } from "../config/database"
 import { chatSessions, chatMessages, stores, orders, rules, actionLogs } from "../models/schema"
 import { eq, and, desc } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "conversation" })
 
@@ -282,7 +283,7 @@ async function handleOrderLookup(
       if (shopifyOrder) {
         actions.push({ type: "shopify_order_lookup", status: "success", details: { orderId: shopifyOrder.id } })
         return {
-          message: `I found your order **${shopifyOrder.name}**!\n\n📦 **Status:** ${shopifyOrder.financial_status}\n🚚 **Fulfillment:** ${shopifyOrder.fulfillment_status || "Not fulfilled"}\n💰 **Total:** Rs.${shopifyOrder.total_price}\n\nIs there anything else you'd like to know about this order?`,
+          message: `I found your order **${shopifyOrder.name}**!\n\n📦 **Status:** ${shopifyOrder.financial_status}\n🚚 **Fulfillment:** ${shopifyOrder.fulfillment_status || "Not fulfilled"}\n💰 **Total:** ${formatMoney(shopifyOrder.total_price)}\n\nIs there anything else you'd like to know about this order?`,
           intent: "order_lookup",
           sessionId: session.id,
           actions,
@@ -294,7 +295,7 @@ async function handleOrderLookup(
 
   if (order) {
     return {
-      message: `I found your order **${order.orderNumber || order.orderId}**!\n\n📦 **Status:** ${order.status}\n🚚 **Fulfillment:** ${order.fulfillmentStatus || "Not fulfilled"}\n💰 **Total:** Rs.${order.totalAmount}\n\nIs there anything else you'd like to know?`,
+      message: `I found your order **${order.orderNumber || order.orderId}**!\n\n📦 **Status:** ${order.status}\n🚚 **Fulfillment:** ${order.fulfillmentStatus || "Not fulfilled"}\n💰 **Total:** ${formatMoney(order.totalAmount)}\n\nIs there anything else you'd like to know?`,
       intent: "order_lookup",
       sessionId: session.id,
       actions,
@@ -894,7 +895,7 @@ async function handleProductQuestion(entities: any, storeContext: StoreContext |
   if (matching.length > 0) {
     const product = matching[0]
     return {
-      message: `Here's what I found:\n\n**${product.title}**\n💰 Price: Rs.${product.price}\n📦 Stock: ${product.inStock ? "In Stock ✅" : "Out of Stock ❌"}\n\nWould you like to know anything else about this product?`,
+      message: `Here's what I found:\n\n**${product.title}**\n💰 Price: ${formatMoney(product.price)}\n📦 Stock: ${product.inStock ? "In Stock ✅" : "Out of Stock ❌"}\n\nWould you like to know anything else about this product?`,
       intent: "product_question",
       sessionId: "",
       actions: [{ type: "product_lookup", status: "success", details: { productId: product.id } }],
@@ -904,7 +905,7 @@ async function handleProductQuestion(entities: any, storeContext: StoreContext |
 
   const sample = storeContext.products.slice(0, 5)
   return {
-    message: `I couldn't find that exact product, but here are some items from our store:\n\n${sample.map(p => `• ${p.title} — Rs.${p.price}`).join("\n")}\n\nCould you try a different search term?`,
+    message: `I couldn't find that exact product, but here are some items from our store:\n\n${sample.map(p => `• ${p.title} — ${formatMoney(p.price)}`).join("\n")}\n\nCould you try a different search term?`,
     intent: "product_question",
     sessionId: "",
     actions: [],
@@ -944,7 +945,7 @@ async function handleShippingQuestion(storeContext: StoreContext | null): Promis
   if (storeContext?.policies?.shipping) {
     message += `${storeContext.policies.shipping.substring(0, 300)}`
   } else {
-    message += `🚚 **Delivery Time:**\n• Major cities (Karachi, Lahore, Islamabad): 2-4 business days\n• Other cities: 3-5 business days\n• Remote areas: 5-7 business days\n\n📦 **Shipping Cost:** Free shipping on orders above Rs.5,000`
+    message += `🚚 **Delivery Time:**\n• Major cities (Karachi, Lahore, Islamabad): 2-4 business days\n• Other cities: 3-5 business days\n• Remote areas: 5-7 business days\n\n📦 **Shipping Cost:** Free shipping on orders above ${formatMoney(5000)}`
   }
 
   message += `\n\nDo you have a specific shipping question?`

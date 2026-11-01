@@ -80,24 +80,27 @@ export default function SupportPage() {
   async function fetchAll() {
     setLoading(true)
     try {
+      const timeout = AbortSignal.timeout(10000)
       if (tab === "tickets") {
-        const res = await fetch("/api/superadmin/support/tickets", { credentials: "include" })
+        const res = await fetch("/api/superadmin/support/tickets", { credentials: "include", signal: timeout })
         if (res.status === 401) { router.push("/superadmin/login"); return }
         const data = await res.json()
         setTickets(data.tickets || [])
         setTicketStats({ total: data.total || 0, openCount: data.openCount || 0, pendingCount: data.pendingCount || 0 })
       } else if (tab === "announcements") {
-        const res = await fetch("/api/superadmin/support/announcements", { credentials: "include" })
+        const res = await fetch("/api/superadmin/support/announcements", { credentials: "include", signal: timeout })
         if (res.status === 401) { router.push("/superadmin/login"); return }
         const data = await res.json()
         setAnnouncements(data.announcements || [])
       } else {
-        const res = await fetch("/api/superadmin/support/features", { credentials: "include" })
+        const res = await fetch("/api/superadmin/support/features", { credentials: "include", signal: timeout })
         if (res.status === 401) { router.push("/superadmin/login"); return }
         const data = await res.json()
         setFeatures(data.features || [])
       }
-    } catch { /* */ } finally { setLoading(false) }
+    } catch {
+      setTickets((t) => (tab === "tickets" ? [] : t))
+    } finally { setLoading(false) }
   }
 
   async function createAnnouncement() {

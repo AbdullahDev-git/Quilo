@@ -6,6 +6,7 @@ import { eq, and, gte, desc, count } from "drizzle-orm"
 import { ShopifyService } from "../services/shopify"
 import { createContextLogger } from "../config/logger"
 import { checkRefundAllowed, recordRefund } from "../services/spend-caps"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "approvals" })
 const router = Router()
@@ -19,17 +20,17 @@ async function computeRiskLevel(db: any, order: any): Promise<{ level: "low" | "
 
   // 1. Order value risk (high value = higher risk)
   const orderValue = parseFloat(order.totalAmount) || 0
-  if (orderValue > 500) {
+  if (orderValue > 15000) {
     score += 3
-    reasons.push(`High order value: $${orderValue.toFixed(2)}`)
-  } else if (orderValue > 200) {
+    reasons.push(`High order value: ${formatMoney(orderValue)}`)
+  } else if (orderValue > 5000) {
     score += 1
-    reasons.push(`Elevated order value: $${orderValue.toFixed(2)}`)
+    reasons.push(`Elevated order value: ${formatMoney(orderValue)}`)
   }
 
   // 2. Velocity check - recent returns from same customer
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   if (order.customerEmail) {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     const recentReturns = await db
       .select({ count: count() })
       .from(orders)

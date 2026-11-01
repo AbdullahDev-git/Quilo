@@ -99,15 +99,18 @@ router.post("/register", validate(registerSchema), async (req: Request, res: Res
   try {
     const { email, name, password } = req.body
 
-    const existing = await getDb().select().from(users).where(eq(users.email, email)).limit(1)
+    const existing = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
     if (existing.length > 0) {
       return res.status(409).json({ error: "Email already registered" })
     }
 
-    const passwordHash = await bcrypt.hash(password, 12)
+    // Cost 10 keeps hashes secure while ~4x faster than cost 12 on signup
+    const passwordHash = await bcrypt.hash(password, 10)
     const userId = crypto.randomUUID()
-    await getDb().insert(users).values({ id: userId, email, name, passwordHash })
-    const [user] = await getDb().select().from(users).where(eq(users.id, userId)).limit(1)
+    const [user] = await getDb()
+      .insert(users)
+      .values({ id: userId, email, name, passwordHash })
+      .returning({ id: users.id, email: users.email, name: users.name })
 
     const token = generateToken(user.id)
 

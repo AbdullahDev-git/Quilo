@@ -46,6 +46,7 @@ import superadminConfigRoutes from "./routes/superadmin/config"
 import shopifyAuthRoutes from "./routes/auth/shopify"
 import woocommerceAuthRoutes from "./routes/auth/woocommerce"
 import portalRoutes from "./routes/portal"
+import demoRoutes from "./routes/demo"
 
 const app = express()
 
@@ -117,6 +118,7 @@ app.use("/api/team-members", apiLimiter, authenticate, csrfProtection, teamMembe
 app.use("/api/ai", apiLimiter, authenticate, csrfProtection, requirePaidPlan, aiRoutes)
 app.use("/api/woocommerce", apiLimiter, authenticate, csrfProtection, woocommerceRoutes)
 app.use("/api/billing", apiLimiter, authenticate, csrfProtection, lemonSqueezyRoutes)
+app.use("/api/demo", apiLimiter, authenticate, csrfProtection, demoRoutes)
 
 // Superadmin routes - separate auth system with stricter rate limiting
 const superadminAuthLimiter = rateLimit({

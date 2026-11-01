@@ -9,6 +9,7 @@ export async function POST(req: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
     })
 
     const data = await res.json()
@@ -24,7 +25,13 @@ export async function POST(req: Request) {
     }
 
     return response
-  } catch {
-    return NextResponse.json({ error: "Registration failed" }, { status: 500 })
+  } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      return NextResponse.json(
+        { error: "Account creation timed out. Please check your connection and try again." },
+        { status: 504 }
+      )
+    }
+    return NextResponse.json({ error: "Registration failed. Please try again." }, { status: 500 })
   }
 }

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useTheme } from "@/components/theme-provider"
 import { toast } from "@/components/toast"
+import { formatMoney } from "@/lib/currency"
 
 const tabs = ["Profile", "Preferences", "Integrations", "Spend Caps", "Billing", "Team Members"]
 
@@ -468,7 +469,7 @@ export default function SettingsPage() {
                   <div key={s.storeId} className="border border-border/50 rounded-lg p-4">
                     <div className="flex justify-between mb-2">
                       <p className="font-medium text-foreground text-body-md">{s.storeName}</p>
-                      <p className="text-body-sm text-muted-foreground">{parseFloat(s.used).toFixed(2)} / {parseFloat(s.limit).toFixed(2)}</p>
+                      <p className="text-body-sm text-muted-foreground">{formatMoney(s.used)} / {formatMoney(s.limit)}</p>
                     </div>
                     <div className="h-2 bg-surface-container-low rounded-full overflow-hidden">
                       <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${s.percentage}%` }} />
@@ -502,11 +503,11 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h3 className="font-semibold text-foreground">Billing & Plan</h3>
-                <p className="text-body-sm text-muted-foreground">You are on the Pro plan — $49/mo.</p>
+                <p className="text-body-sm text-muted-foreground">You are on the Pro plan — $79/mo.</p>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-3 mb-6">
-              {[{ plan: "Starter", price: "$19", users: "2 users", feature: "500 returns/mo", label: "", current: false, variantId: 1 }, { plan: "Pro", price: "$49", users: "10 users", feature: "Unlimited returns", label: "Current", current: true, variantId: 2 }, { plan: "Enterprise", price: "$149", users: "Unlimited", feature: "Custom rules", label: "", current: false, variantId: 3 }].map(p => (
+              {[{ plan: "Starter", price: "$29", users: "2 users", feature: "500 returns/mo", label: "", current: false, variantId: 1 }, { plan: "Pro", price: "$79", users: "10 users", feature: "Unlimited returns", label: "Current", current: true, variantId: 2 }, { plan: "Enterprise", price: "$199", users: "Unlimited", feature: "Custom rules", label: "", current: false, variantId: 3 }].map(p => (
                 <div key={p.plan} className={`border rounded-xl p-4 text-center ${p.current ? "border-[#1f108e] dark:border-[#818cf8] bg-primary-fixed/30" : "border-border"}`}>
                   <p className="font-semibold text-foreground">{p.plan}</p>
                   <p className="text-[28px] font-bold text-primary">{p.price}<span className="text-body-md text-muted-foreground">/mo</span></p>

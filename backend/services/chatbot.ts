@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai"
 import { config } from "../config"
 import { createContextLogger } from "../config/logger"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "chatbot" })
 
@@ -268,7 +269,7 @@ export function buildStorePrompt(storeContext: {
   if (storeContext.products && storeContext.products.length > 0) {
     prompt += `\nPRODUCTS (sample):\n`
     prompt += storeContext.products.slice(0, 15).map(p =>
-      `- ${p.title}: Rs.${p.price} ${p.inStock ? "(In Stock)" : "(Out of Stock)"}`
+      `- ${p.title}: ${formatMoney(p.price)} ${p.inStock ? "(In Stock)" : "(Out of Stock)"}`
     ).join("\n")
   }
 

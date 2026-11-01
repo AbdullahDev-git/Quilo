@@ -8,6 +8,7 @@ import { getDb } from "../config/database"
 import { actionLogs } from "../models/schema"
 import { eq, and } from "drizzle-orm"
 import { checkRefundAllowed, recordRefund } from "./spend-caps"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "rules-engine" })
 
@@ -47,6 +48,35 @@ export interface ActionResult {
 
 const HIGH_VALUE_THRESHOLD = 5000 // Rs. 5,000
 const LOW_CONFIDENCE_THRESHOLD = 0.6 // 60%
+
+/**
+ * Duplicate prevention: returns true when a successful action of the same
+ * type already exists for this order + user. Shared by the rules engine and tests.
+ */
+export async function checkDuplicateAction(
+  db: {
+    select: () => {
+      from: (table: unknown) => {
+        where: (cond: unknown) => { limit: (n: number) => Promise<unknown[]> }
+      }
+    }
+  },
+  userId: string,
+  orderId: string,
+  actionType: string
+): Promise<boolean> {
+  const existing = await db
+    .select()
+    .from(actionLogs)
+    .where(and(
+      eq(actionLogs.userId, userId),
+      eq(actionLogs.orderId, orderId),
+      eq(actionLogs.actionType, actionType),
+      eq(actionLogs.status, "success"),
+    ))
+    .limit(1)
+  return existing.length > 0
+}
 
 export class RulesEngine {
   private shopify?: ShopifyService
@@ -110,18 +140,7 @@ export class RulesEngine {
   private async isDuplicateAction(orderId: string, actionType: string): Promise<boolean> {
     if (!this.userId) return false
     try {
-      const db = getDb()
-      const existing = await db
-        .select()
-        .from(actionLogs)
-        .where(and(
-          eq(actionLogs.userId, this.userId),
-          eq(actionLogs.orderId, orderId),
-          eq(actionLogs.actionType, actionType),
-          eq(actionLogs.status, "success"),
-        ))
-        .limit(1)
-      return existing.length > 0
+      return await checkDuplicateAction(getDb(), this.userId, orderId, actionType)
     } catch {
       return false
     }
@@ -279,8 +298,8 @@ Return ONLY valid JSON:
     const isRefundAction = rule.actions.some(a => refundActions.includes(a.type))
     if (isRefundAction && orderAmount > HIGH_VALUE_THRESHOLD) {
       log.info({ orderId, amount: orderAmount, threshold: HIGH_VALUE_THRESHOLD }, "High-value refund detected, flagging for review")
-      await this.logAction(orderId, rule.id, rule.name, "Auto-refund", "skipped", false, null, `High-value threshold: Rs.${orderAmount} > Rs.${HIGH_VALUE_THRESHOLD}`)
-      const flagAction: RuleAction = { type: "Flag for manual review", config: { reason: `High-value refund (Rs.${orderAmount}) requires approval` } }
+      await this.logAction(orderId, rule.id, rule.name, "Auto-refund", "skipped", false, null, `High-value threshold: ${formatMoney(orderAmount)} > ${formatMoney(HIGH_VALUE_THRESHOLD)}`)
+      const flagAction: RuleAction = { type: "Flag for manual review", config: { reason: `High-value refund (${formatMoney(orderAmount)}) requires approval` } }
       await this.executeAction(flagAction, orderData, rule.id, rule.name)
       return { executed: false, reason: "High-value threshold triggered" }
     }
@@ -371,7 +390,7 @@ Return ONLY valid JSON:
                 const emailContent = buildOrderNotificationEmail({
                   orderId: String(orderId),
                   action: "Refund Processed",
-                  details: `Your refund of Rs.${data.amount || "full amount"} has been processed. You will receive it within 5-10 business days.`,
+                  details: `Your refund of ${data.amount ? formatMoney(data.amount) : "full amount"} has been processed. You will receive it within 5-10 business days.`,
                 })
                 emailSent = await addEmailJob(customerEmail, emailContent.subject, emailContent.html)
               }

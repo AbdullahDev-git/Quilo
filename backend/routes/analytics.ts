@@ -111,18 +111,22 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       .reduce((sum, o) => sum + parseFloat(o.totalAmount || "0"), 0)
 
     // --- Profit recovery time-series ---
-    // Group orders by day/week within current period
+    // Group orders by day/week within current period.
+    // The format is inlined as a literal (never user input) so the SELECT,
+    // GROUP BY and ORDER BY expressions are textually identical — Postgres
+    // rejects the query when the same format arrives as different bind params.
     const groupFormat = chartGroup === "weekly" ? "IYYY-IW" : "YYYY-MM-DD"
+    const periodExpr = sql`to_char(date(${orders.createdAt}), ${sql.raw(`'${groupFormat}'`)})`
     const recoveryRows = await db
       .select({
-        period: sql<string>`to_char(date(${orders.createdAt}), ${groupFormat})`.as("period"),
+        period: periodExpr.as("period"),
         amount: sql<string>`coalesce(sum(${orders.totalAmount}::numeric), 0)`.as("amount"),
         count: count(),
       })
       .from(orders)
       .where(and(eq(orders.userId, userId), gte(orders.createdAt, currentStartIso)))
-      .groupBy(sql`to_char(date(${orders.createdAt}), ${groupFormat})`)
-      .orderBy(sql`to_char(date(${orders.createdAt}), ${groupFormat})`)
+      .groupBy(periodExpr)
+      .orderBy(periodExpr)
 
     // Fill gaps with zeros
     const recoveryMap = new Map<string, { actual: number; count: number }>()

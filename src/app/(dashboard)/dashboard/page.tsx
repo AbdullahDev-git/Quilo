@@ -4,7 +4,9 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { formatTimeAgo, formatCurrency } from "@/lib/utils"
+import { formatTimeAgo } from "@/lib/utils"
+import { toast } from "@/components/toast"
+import { fetchWithCsrf } from "@/lib/api"
 
 interface DashboardData {
   stats: {
@@ -47,10 +49,11 @@ export default function DashboardPage() {
   const [data, setData] = React.useState<DashboardData | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+  const [seeding, setSeeding] = React.useState(false)
   const router = useRouter()
 
-  React.useEffect(() => {
-    fetch("/api/dashboard")
+  const fetchDashboard = React.useCallback(() => {
+    return fetch("/api/dashboard")
       .then(async (res) => {
         if (!res.ok) {
           const err = await res.json().catch(() => ({ error: "Failed to fetch" }))
@@ -65,6 +68,29 @@ export default function DashboardPage() {
       })
       .finally(() => setLoading(false))
   }, [])
+
+  React.useEffect(() => {
+    fetchDashboard()
+  }, [fetchDashboard])
+
+  const loadSampleData = async () => {
+    setSeeding(true)
+    try {
+      const res = await fetchWithCsrf("/api/demo/seed", { method: "POST" })
+      const body = await res.json().catch(() => ({}))
+      if (res.ok) {
+        toast("Sample data loaded — refreshing dashboard", "success")
+        setError(null)
+        await fetchDashboard()
+      } else {
+        toast(body.error || "Failed to load sample data", "error")
+      }
+    } catch {
+      toast("Failed to load sample data", "error")
+    } finally {
+      setSeeding(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -85,6 +111,44 @@ export default function DashboardPage() {
   }
 
   const flaggedCount = data?.stats.flaggedCount || "0"
+  const isEmpty =
+    data &&
+    Number(data.stats.totalOrders || 0) === 0 &&
+    (data.connectedStores?.length || 0) === 0 &&
+    (data.recentActivity?.length || 0) === 0
+
+  if (isEmpty) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="bg-card border border-border rounded-2xl shadow-sm p-10 max-w-lg w-full text-center">
+          <div className="w-16 h-16 rounded-2xl bg-primary-fixed flex items-center justify-center mx-auto mb-5">
+            <span className="material-symbols-outlined text-[36px] text-primary">inventory_2</span>
+          </div>
+          <h2 className="text-[24px] font-semibold text-foreground tracking-tight mb-2">Welcome to Quilo</h2>
+          <p className="text-body-md text-on-surface-variant mb-6">
+            Your dashboard is ready. Connect your store to start automating returns — or load realistic sample data to explore the product end-to-end.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={() => router.push("/dashboard/connect-store")}
+              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all inline-flex items-center justify-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">add</span>
+              Connect Store
+            </button>
+            <button
+              onClick={loadSampleData}
+              disabled={seeding}
+              className="px-5 py-2.5 border border-border bg-card text-foreground rounded-lg text-body-md font-medium hover:bg-surface-container-low transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[18px]">{seeding ? "progress_activity" : "science"}</span>
+              {seeding ? "Loading sample data..." : "Load sample data"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <>

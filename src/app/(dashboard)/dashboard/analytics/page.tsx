@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts"
+import { formatMoney } from "@/lib/currency"
 
 interface ReturnDistribution {
   exchange: number
@@ -249,14 +250,14 @@ export default function AnalyticsPage() {
         <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
           <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Total Margin Protected</p>
           <div className="flex items-end gap-3">
-            <p className="text-[32px] font-bold text-foreground tracking-tight">${data.totalMarginProtected.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+            <p className="text-[32px] font-bold text-foreground tracking-tight">{formatMoney(data.totalMarginProtected)}</p>
             <span className={`flex items-center gap-1 text-[13px] font-semibold mb-1 ${marginTrendUp ? "text-emerald-600" : "text-red-500"}`}>
               <span className="material-symbols-outlined text-[16px]">{marginTrendUp ? "trending_up" : "trending_down"}</span>
               {marginTrendUp ? "+" : ""}{data.marginChange}%
             </span>
           </div>
           <p className="text-[12px] text-muted-foreground mt-2">
-            Vs. previous {days}-day period (${data.previousMarginProtected.toLocaleString()})
+            Vs. previous {days}-day period ({formatMoney(data.previousMarginProtected)})
           </p>
         </div>
 
@@ -289,7 +290,7 @@ export default function AnalyticsPage() {
         {/* Net Retention Value */}
         <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
           <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Net Retention Value</p>
-          <p className="text-[32px] font-bold text-foreground tracking-tight">${data.netRetentionValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+            <p className="text-[32px] font-bold text-foreground tracking-tight">{formatMoney(data.netRetentionValue)}</p>
           <div className="flex items-center gap-2 mt-3">
             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] font-semibold rounded">savings</span>
             <span className="text-[11px] text-muted-foreground">from exchanges & store credits</span>
@@ -433,10 +434,10 @@ export default function AnalyticsPage() {
                   <LineChart data={data.profitRecovery}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5eeff" />
                     <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+                    <YAxis tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} tickFormatter={(v) => formatMoney(Number(v), { compact: true })} />
                     <Tooltip
                       contentStyle={{ borderRadius: "8px", border: "1px solid #e5eeff", fontSize: "12px" }}
-                      formatter={(value, name) => [`$${Number(value).toLocaleString()}`, name]}
+                      formatter={(value) => [formatMoney(Array.isArray(value) ? value[0] ?? 0 : value ?? 0), ""]}
                     />
                     <Line type="monotone" dataKey="projected" stroke="#93c5fd" strokeWidth={2} strokeDasharray="5 5" dot={false} name="Projected" />
                     <Line type="monotone" dataKey="actual" stroke="#1f108e" strokeWidth={2} dot={{ fill: "#1f108e", r: 4 }} name="Actual" />
@@ -502,7 +503,7 @@ export default function AnalyticsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-[13px] text-foreground">{product.quantity.toLocaleString()} Units</td>
-                    <td className="px-6 py-4 text-[13px] font-medium text-foreground">${product.recovery.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="px-6 py-4 text-[13px] font-medium text-foreground">{formatMoney(product.recovery)}</td>
                   </tr>
                 ))}
               </tbody>

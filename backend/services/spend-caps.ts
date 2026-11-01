@@ -2,6 +2,7 @@ import { getDb } from "../config/database"
 import { spendCaps } from "../models/schema"
 import { eq, and } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
+import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "spend-caps-service" })
 
@@ -84,7 +85,7 @@ export async function checkRefundAllowed(
         monthlyLimit,
         currentSpent,
         remaining,
-        reason: `Spend cap exceeded: Rs.${amount} refund would exceed remaining Rs.${remaining.toFixed(2)} of Rs.${monthlyLimit.toFixed(2)} monthly limit`,
+        reason: `Spend cap exceeded: ${formatMoney(amount)} refund would exceed remaining ${formatMoney(remaining)} of ${formatMoney(monthlyLimit)} monthly limit`,
       }
     }
 

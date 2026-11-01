@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { formatMoney } from "@/lib/currency"
 
 interface ApprovalItem {
   id: string
@@ -42,7 +43,7 @@ export default function ApprovalQueuePage() {
               customerName: o.customerName || o.customerEmail || "Unknown",
               customerEmail: o.customerEmail || "",
               item: o.lineItems ? JSON.parse(o.lineItems).map((i: any) => i.title).join(", ") || "N/A" : "N/A",
-              amount: `${o.currency || "$"}${o.totalAmount}`,
+              amount: formatMoney(o.totalAmount, { currency: o.currency }),
               reason: o.returnReason || o.reason || "N/A",
               risk: riskLevel.charAt(0).toUpperCase() + riskLevel.slice(1),
               riskBg,
@@ -58,7 +59,7 @@ export default function ApprovalQueuePage() {
             customerName: o.customerName || o.customerEmail || "Unknown",
             customerEmail: o.customerEmail || "",
             item: o.lineItems ? JSON.parse(o.lineItems).map((i: any) => i.title).join(", ") || "N/A" : "N/A",
-            amount: `${o.currency || "$"}${o.totalAmount}`,
+            amount: formatMoney(o.totalAmount, { currency: o.currency }),
             reason: o.returnReason || o.reason || "Multiple returns from same IP",
             risk: "High",
             riskBg: "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]",

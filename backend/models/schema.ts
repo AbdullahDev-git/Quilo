@@ -3,6 +3,7 @@ import { pgTable, text, integer, jsonb, timestamp } from "drizzle-orm/pg-core"
 // Superadmin table - completely isolated from merchant users
 export const admins = pgTable("admins", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
@@ -33,6 +34,7 @@ export const adminSessions = pgTable("admin_sessions", {
 // Admin audit log for security tracking
 export const adminAuditLogs = pgTable("admin_audit_logs", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   adminId: text("admin_id").references(() => admins.id).notNull(),
   event: text("event").notNull(),
   description: text("description").notNull(),
@@ -44,6 +46,7 @@ export const adminAuditLogs = pgTable("admin_audit_logs", {
 
 export const users = pgTable("users", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
@@ -60,6 +63,7 @@ export const users = pgTable("users", {
 
 export const stores = pgTable("stores", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   name: text("name").notNull(),
   domain: text("domain").notNull().unique(),
@@ -73,6 +77,7 @@ export const stores = pgTable("stores", {
 
 export const rules = pgTable("rules", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   storeId: text("store_id").references(() => stores.id),
   name: text("name").notNull(),
@@ -105,6 +110,7 @@ export const ruleDefinitions = pgTable("rule_definitions", {
 // Action logs - tracks every action executed for duplicate prevention + audit
 export const actionLogs = pgTable("action_logs", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   storeId: text("store_id").references(() => stores.id),
   orderId: text("order_id").notNull(),
@@ -157,6 +163,7 @@ export const webhooks = pgTable("webhooks", {
 
 export const auditLogs = pgTable("audit_logs", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id),
   storeId: text("store_id").references(() => stores.id),
   event: text("event").notNull(),
@@ -168,6 +175,7 @@ export const auditLogs = pgTable("audit_logs", {
 
 export const subscriptions = pgTable("subscriptions", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   lemonSqueezyId: text("lemon_squeezy_id"),
   plan: text("plan").default("free").notNull(),
@@ -180,6 +188,7 @@ export const subscriptions = pgTable("subscriptions", {
 
 export const orders = pgTable("orders", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   storeId: text("store_id").references(() => stores.id),
   orderId: text("order_id").notNull(),
@@ -201,6 +210,7 @@ export const orders = pgTable("orders", {
 
 export const integrations = pgTable("integrations", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   name: text("name").notNull(),
   type: text("type").notNull(),
@@ -213,6 +223,7 @@ export const integrations = pgTable("integrations", {
 
 export const spendCaps = pgTable("spend_caps", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   storeId: text("store_id").references(() => stores.id).notNull(),
   monthlyLimit: text("monthly_limit").notNull(),
@@ -224,6 +235,7 @@ export const spendCaps = pgTable("spend_caps", {
 
 export const teamMembers = pgTable("team_members", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   email: text("email").notNull(),
   name: text("name"),
@@ -239,6 +251,7 @@ export const teamMembers = pgTable("team_members", {
 
 export const announcements = pgTable("announcements", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   title: text("title").notNull(),
   message: text("message").notNull(),
   type: text("type").default("info").notNull(), // info, warning, maintenance
@@ -252,6 +265,7 @@ export const announcements = pgTable("announcements", {
 
 export const supportTickets = pgTable("support_tickets", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  isSample: text("is_sample").default("false").notNull(),
   userId: text("user_id").references(() => users.id).notNull(),
   subject: text("subject").notNull(),
   message: text("message").notNull(),

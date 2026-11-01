@@ -71,9 +71,9 @@ export default function RulesMonitorPage() {
       params.set("page", String(page))
 
       const [rulesRes, defsRes, statsRes] = await Promise.all([
-        fetch(`/api/superadmin/rules?${params}`, { credentials: "include" }),
-        fetch(`/api/superadmin/rules/definitions`, { credentials: "include" }),
-        fetch(`/api/superadmin/rules/stats`, { credentials: "include" }),
+        fetch(`/api/superadmin/rules?${params}`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
+        fetch(`/api/superadmin/rules/definitions`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
+        fetch(`/api/superadmin/rules/stats`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
       ])
 
       if (rulesRes.status === 401) {
@@ -200,9 +200,19 @@ export default function RulesMonitorPage() {
       {tab === "rules" ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <StatsCard title="Total Rules" value={stats.totalRules} icon="rule" iconColor="bg-blue-50 text-blue-600" />
-            <StatsCard title="Active Rules" value={stats.activeRules} icon="check_circle" iconColor="bg-green-50 text-green-600" />
-            <StatsCard title="Total Triggers" value={stats.totalTriggers.toLocaleString()} icon="bolt" iconColor="bg-orange-50 text-orange-600" />
+            {loading ? (
+              <>
+                <div className="bg-card rounded-xl border border-border p-5 animate-pulse h-[92px]" />
+                <div className="bg-card rounded-xl border border-border p-5 animate-pulse h-[92px]" />
+                <div className="bg-card rounded-xl border border-border p-5 animate-pulse h-[92px]" />
+              </>
+            ) : (
+              <>
+                <StatsCard title="Total Rules" value={stats.totalRules} icon="rule" iconColor="bg-blue-50 text-blue-600" />
+                <StatsCard title="Active Rules" value={stats.activeRules} icon="check_circle" iconColor="bg-green-50 text-green-600" />
+                <StatsCard title="Total Triggers" value={stats.totalTriggers.toLocaleString()} icon="bolt" iconColor="bg-orange-50 text-orange-600" />
+              </>
+            )}
           </div>
 
           <div className="mb-4">

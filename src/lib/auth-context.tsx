@@ -69,15 +69,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const register = async (name: string, email: string, password: string) => {
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password }),
-    })
-    const data = await res.json()
-    if (!res.ok) return { error: data.error || "Registration failed" }
-    setUser(data.user)
-    return {}
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+        signal: AbortSignal.timeout(20000),
+      })
+      const data = await res.json()
+      if (!res.ok) return { error: data.error || "Registration failed" }
+      setUser(data.user)
+      return {}
+    } catch (err) {
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        return { error: "Account creation is taking longer than expected. Please try again." }
+      }
+      return { error: "Could not reach the server. Please try again." }
+    }
   }
 
   const logout = async () => {
