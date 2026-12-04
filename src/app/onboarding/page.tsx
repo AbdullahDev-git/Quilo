@@ -16,7 +16,7 @@ const plans = [
 
 const ruleTemplates = [
   { id: "exchange-first", name: "Exchange-First", description: "Automatically offer exchanges before refunds for damaged items", icon: "swap_horiz" },
-  { id: "high-value", name: "High-Value Protector", description: "Flag orders over Rs. 15,000 for manual review", icon: "shield" },
+  { id: "high-value", name: "High-Value Protector", description: "Flag orders over Rs. 5,000 for manual review", icon: "shield" },
   { id: "free-shipping", name: "Free Shipping Protector", description: "Auto-deny returns for buyer's remorse on free-shipping orders", icon: "local_shipping" },
 ]
 

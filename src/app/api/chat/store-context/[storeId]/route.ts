@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ storeId
     const cookie = req.headers.get("cookie") || ""
     const res = await fetch(`${API_URL}/api/chat/store-context/${storeId}/refresh`, {
       method: "POST",
-      headers: { cookie },
+      headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
     })
     const data = await res.json()
     return NextResponse.json(data, { status: res.status })

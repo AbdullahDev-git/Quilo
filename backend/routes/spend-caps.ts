@@ -38,7 +38,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.put("/:storeId", validate(updateSpendCapSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const { limit } = req.body
 
     const [store] = await getDb().select().from(stores).where(and(eq(stores.id, storeId), eq(stores.userId, req.userId!))).limit(1)
@@ -66,7 +66,7 @@ router.put("/:storeId", validate(updateSpendCapSchema), async (req: AuthRequest,
     log.info({ storeId, limit, userId: req.userId }, "Spend cap updated")
     return res.json(cap)
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to update spend cap")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to update spend cap")
     return res.status(500).json({ error: "Failed to update spend cap" })
   }
 })

@@ -47,7 +47,7 @@ router.post("/announcements", authenticateSuperadmin, async (req: SuperadminAuth
 router.put("/announcements/:id", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: Response) => {
   try {
     const db = getDb()
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { title, message, type, targetPlans, status } = req.body
 
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
@@ -71,7 +71,7 @@ router.put("/announcements/:id", authenticateSuperadmin, async (req: SuperadminA
 router.delete("/announcements/:id", authenticateSuperadmin, async (req: Request, res: Response) => {
   try {
     const db = getDb()
-    await db.delete(announcements).where(eq(announcements.id, req.params.id))
+    await db.delete(announcements).where(eq(announcements.id, req.params.id as string))
     return res.json({ success: true })
   } catch (error) {
     console.error("Delete announcement error:", error)
@@ -135,7 +135,7 @@ router.get("/tickets", authenticateSuperadmin, async (req: Request, res: Respons
 router.put("/tickets/:id/respond", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: Response) => {
   try {
     const db = getDb()
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { adminResponse, status } = req.body
 
     await db.update(supportTickets).set({
@@ -158,7 +158,7 @@ router.put("/tickets/:id/close", authenticateSuperadmin, async (req: Request, re
     await db.update(supportTickets).set({
       status: "closed",
       updatedAt: new Date().toISOString(),
-    }).where(eq(supportTickets.id, req.params.id))
+    }).where(eq(supportTickets.id, req.params.id as string))
 
     return res.json({ success: true })
   } catch (error) {
@@ -207,7 +207,7 @@ router.post("/features", authenticateSuperadmin, async (req: Request, res: Respo
 router.put("/features/:id", authenticateSuperadmin, async (req: Request, res: Response) => {
   try {
     const db = getDb()
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { enabled, requiredPlan } = req.body
 
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
@@ -225,7 +225,7 @@ router.put("/features/:id", authenticateSuperadmin, async (req: Request, res: Re
 router.delete("/features/:id", authenticateSuperadmin, async (req: Request, res: Response) => {
   try {
     const db = getDb()
-    await db.delete(featureFlags).where(eq(featureFlags.id, req.params.id))
+    await db.delete(featureFlags).where(eq(featureFlags.id, req.params.id as string))
     return res.json({ success: true })
   } catch (error) {
     console.error("Delete feature error:", error)

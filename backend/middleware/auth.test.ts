@@ -62,7 +62,7 @@ describe("Auth Middleware", () => {
       await authenticate(req as any, res as any, mockNext)
 
       expect(mockNext).toHaveBeenCalled()
-      expect(req.userId).toBe("user-123")
+      expect((req as any).userId).toBe("user-123")
     })
 
     it("allows request with valid Authorization header", async () => {
@@ -73,7 +73,7 @@ describe("Auth Middleware", () => {
       await authenticate(req as any, res as any, mockNext)
 
       expect(mockNext).toHaveBeenCalled()
-      expect(req.userId).toBe("user-456")
+      expect((req as any).userId).toBe("user-456")
     })
 
     it("rejects request with no token", async () => {

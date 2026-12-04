@@ -76,7 +76,7 @@ router.get("/definitions", authenticateSuperadmin, async (req: Request, res: Res
 router.put("/definitions/:id", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: Response) => {
   try {
     const db = getDb()
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { requiredPlan, enabled } = req.body
 
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }

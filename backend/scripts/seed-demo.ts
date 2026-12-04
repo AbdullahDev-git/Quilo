@@ -7,7 +7,7 @@
  * through the same Drizzle tables the app uses.
  */
 import bcrypt from "bcryptjs"
-import { eq, and } from "drizzle-orm"
+import { eq, and, inArray } from "drizzle-orm"
 import { getDb, initDatabase } from "../config/database"
 
 type SeedDb = ReturnType<typeof getDb>
@@ -103,23 +103,67 @@ export async function wipeAllSampleData(db: SeedDb) {
   const t = "true"
   const counts: Record<string, number> = {}
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const del = async (name: string, table: any) => {
-    const rows = await db.delete(table).where(eq(table.isSample, t)).returning?.({ id: table.id })
-    counts[name] = rows?.length ?? 0
+  const delBy = async (name: string, table: any, cond: any) => {
+    const rows = await db.delete(table).where(cond).returning?.({ id: table.id })
+    counts[name] = (counts[name] ?? 0) + (rows?.length ?? 0)
   }
-  await del("action_logs", s.actionLogs)
-  await del("audit_logs", s.auditLogs)
-  await del("orders", s.orders)
-  await del("rules", s.rules)
-  await del("spend_caps", s.spendCaps)
-  await del("integrations", s.integrations)
-  await del("team_members", s.teamMembers)
-  await del("subscriptions", s.subscriptions)
-  await del("stores", s.stores)
-  await del("support_tickets", s.supportTickets)
-  await del("announcements", s.announcements)
-  await del("users", s.users)
-  await db.delete(s.adminAuditLogs).where(eq(s.adminAuditLogs.isSample, t)).catch(() => {})
+  // Rows the app itself created (logins, approvals, webhooks) for demo accounts
+  // are not is_sample-marked, so they are removed by ownership instead of flag —
+  // otherwise they block the users/stores delete with a foreign key error.
+  const sampleUserIds = (
+    await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.isSample, t))
+  ).map((u) => u.id)
+  const sampleStoreIds = (
+    await db.select({ id: s.stores.id }).from(s.stores).where(eq(s.stores.isSample, t))
+  ).map((x) => x.id)
+
+  if (sampleStoreIds.length > 0) {
+    const sessionIds = (
+      await db
+        .select({ id: s.chatSessions.id })
+        .from(s.chatSessions)
+        .where(inArray(s.chatSessions.storeId, sampleStoreIds))
+    ).map((c) => c.id)
+    if (sessionIds.length > 0) {
+      await delBy("chat_messages", s.chatMessages, inArray(s.chatMessages.sessionId, sessionIds))
+    }
+    await delBy("chat_sessions", s.chatSessions, inArray(s.chatSessions.storeId, sampleStoreIds))
+    await delBy("webhooks", s.webhooks, inArray(s.webhooks.storeId, sampleStoreIds))
+  }
+  if (sampleUserIds.length > 0) {
+    await delBy("action_logs", s.actionLogs, inArray(s.actionLogs.userId, sampleUserIds))
+    await delBy("audit_logs", s.auditLogs, inArray(s.auditLogs.userId, sampleUserIds))
+    await delBy("orders", s.orders, inArray(s.orders.userId, sampleUserIds))
+    await delBy("rules", s.rules, inArray(s.rules.userId, sampleUserIds))
+    await delBy("spend_caps", s.spendCaps, inArray(s.spendCaps.userId, sampleUserIds))
+    await delBy("integrations", s.integrations, inArray(s.integrations.userId, sampleUserIds))
+    await delBy("team_members", s.teamMembers, inArray(s.teamMembers.userId, sampleUserIds))
+    await delBy("subscriptions", s.subscriptions, inArray(s.subscriptions.userId, sampleUserIds))
+    await delBy("support_tickets", s.supportTickets, inArray(s.supportTickets.userId, sampleUserIds))
+    await delBy("stores", s.stores, inArray(s.stores.userId, sampleUserIds))
+  }
+
+  await delBy("action_logs", s.actionLogs, eq(s.actionLogs.isSample, t))
+  await delBy("audit_logs", s.auditLogs, eq(s.auditLogs.isSample, t))
+  await delBy("orders", s.orders, eq(s.orders.isSample, t))
+  await delBy("rules", s.rules, eq(s.rules.isSample, t))
+  await delBy("spend_caps", s.spendCaps, eq(s.spendCaps.isSample, t))
+  await delBy("integrations", s.integrations, eq(s.integrations.isSample, t))
+  await delBy("team_members", s.teamMembers, eq(s.teamMembers.isSample, t))
+  await delBy("subscriptions", s.subscriptions, eq(s.subscriptions.isSample, t))
+  await delBy("stores", s.stores, eq(s.stores.isSample, t))
+  await delBy("support_tickets", s.supportTickets, eq(s.supportTickets.isSample, t))
+  await delBy("announcements", s.announcements, eq(s.announcements.isSample, t))
+  await delBy("users", s.users, eq(s.users.isSample, t))
+
+  const sampleAdminIds = (
+    await db.select({ id: s.admins.id }).from(s.admins).where(eq(s.admins.isSample, t))
+  ).map((a) => a.id)
+  if (sampleAdminIds.length > 0) {
+    await delBy("admin_audit_logs", s.adminAuditLogs, inArray(s.adminAuditLogs.adminId, sampleAdminIds))
+    await delBy("admin_sessions", s.adminSessions, inArray(s.adminSessions.adminId, sampleAdminIds))
+  }
+  await delBy("admin_audit_logs", s.adminAuditLogs, eq(s.adminAuditLogs.isSample, t))
   await db.delete(s.admins).where(eq(s.admins.isSample, t)).catch(() => {})
   return counts
 }
@@ -141,6 +185,8 @@ const CATALOG = {
   cushions: { title: "Cotton Cushion Covers — Pack of 5", sku: "CC-P5", price: 1800 },
   shawl: { title: "Pashmina Shawl — Charcoal", sku: "PS-CHR", price: 7500 },
   frock: { title: "Kids Frock — Rainbow Tulle", sku: "KF-RBT", price: 3200 },
+  scrunchie: { title: "Hair Scrunchie Set — Pastel 8pc", sku: "HS-PAS", price: 950 },
+  clips: { title: "French Hair Clips — Steel 12pc", sku: "FH-STL", price: 450 },
 }
 
 type CatalogKey = keyof typeof CATALOG
@@ -161,42 +207,43 @@ interface OrderSpec {
   partialAmount?: number
 }
 
-// 28 orders over the last 90 days — mix of statuses, 2-4 line items, real reasons
+// 30 orders over the last 90 days — mix of statuses, 2-4 line items, real reasons
 const ORDER_PLAN: OrderSpec[] = [
   // Older history (no returns / resolved long ago)
   { daysAgo: 88, customerName: "Bilal Khan", customerEmail: "bilal.khan@gmail.com", store: "shopify", items: [["suit", 1], ["dupatta", 1]], orderStatus: "completed", financialStatus: "paid" },
   { daysAgo: 84, customerName: "Zara Malik", customerEmail: "zara.malik@gmail.com", store: "woo", items: [["dinner", 1], ["cushions", 2]], orderStatus: "completed", financialStatus: "paid" },
   { daysAgo: 80, customerName: "Hassan Sheikh", customerEmail: "hassan.sheikh@outlook.com", store: "shopify", items: [["jacket", 1], ["hoodie", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Item arrived damaged — zipper broken on delivery", returnStatus: "rejected", outcome: "denied", ruleNum: 1 },
-  { daysAgo: 76, customerName: "Aisha Tariq", customerEmail: "aisha.tariq@gmail.com", store: "woo", items: [["bedsheets", 2]], orderStatus: "completed", financialStatus: "paid" },
+  { daysAgo: 76, customerName: "Aisha Tariq", customerEmail: "aisha.tariq@gmail.com", store: "woo", items: [["bedsheets", 2], ["cushions", 2]], orderStatus: "completed", financialStatus: "paid" },
   { daysAgo: 72, customerName: "Zara Malik", customerEmail: "zara.malik@gmail.com", store: "woo", items: [["table", 1]], orderStatus: "flagged", financialStatus: "paid", returnReason: "Not as described — wood finish differs from listing photos", returnStatus: "flagged", isFraud: true, outcome: "flagged", ruleNum: 5 },
-  { daysAgo: 68, customerName: "Usman Ali", customerEmail: "usman.ali@gmail.com", store: "shopify", items: [["shawl", 1], ["dupatta", 2]], orderStatus: "completed", financialStatus: "paid" },
-  { daysAgo: 63, customerName: "Mariam Javed", customerEmail: "mariam.javed@gmail.com", store: "shopify", items: [["pumps", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Wrong size — need one size larger", returnStatus: "auto_approved", outcome: "exchange", ruleNum: 2 },
+  { daysAgo: 63, customerName: "Mariam Javed", customerEmail: "mariam.javed@gmail.com", store: "shopify", items: [["pumps", 1], ["dupatta", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Wrong size — need one size larger", returnStatus: "auto_approved", outcome: "exchange", ruleNum: 2 },
   { daysAgo: 58, customerName: "Farhan Qureshi", customerEmail: "farhan.q@gmail.com", store: "woo", items: [["cushions", 3], ["frock", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Item arrived damaged — packaging crushed, cushion torn", returnStatus: "auto_approved", outcome: "refund", ruleNum: 1 },
   { daysAgo: 54, customerName: "Nadia Shah", customerEmail: "nadia.shah@gmail.com", store: "shopify", items: [["shawl", 2]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Not as described — fabric quality much thinner than advertised", returnStatus: "auto_approved", outcome: "refund", ruleNum: 8 },
 
   // Mid history
   { daysAgo: 48, customerName: "Imran Baig", customerEmail: "imran.baig@gmail.com", store: "shopify", items: [["table", 1], ["cushions", 2]], orderStatus: "flagged", financialStatus: "paid", returnReason: "Item arrived damaged — leg cracked during shipping", returnStatus: "flagged", isFraud: true, outcome: "flagged", ruleNum: 3 },
   { daysAgo: 44, customerName: "Hina Aslam", customerEmail: "hina.aslam@gmail.com", store: "woo", items: [["kurti", 2], ["dupatta", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Changed my mind — colour does not match my wardrobe", returnStatus: "auto_approved", outcome: "store_credit", ruleNum: 7 },
-  { daysAgo: 41, customerName: "Kashif Mehmood", customerEmail: "kashif.m@gmail.com", store: "shopify", items: [["jacket", 1]], orderStatus: "completed", financialStatus: "paid" },
+  { daysAgo: 41, customerName: "Kashif Mehmood", customerEmail: "kashif.m@gmail.com", store: "shopify", items: [["jacket", 1], ["shawl", 1]], orderStatus: "completed", financialStatus: "paid" },
   { daysAgo: 37, customerName: "Rabia Noor", customerEmail: "rabia.noor@gmail.com", store: "shopify", items: [["frock", 2], ["kurti", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Wrong size — frock too small for daughter", returnStatus: "auto_approved", outcome: "exchange", ruleNum: 2 },
-  { daysAgo: 34, customerName: "Tahir Mehmood", customerEmail: "tahir.m@gmail.com", store: "woo", items: [["dinner", 1]], orderStatus: "refunded", financialStatus: "partially_refunded", returnReason: "Item arrived damaged — 3 plates chipped", returnStatus: "auto_approved", outcome: "partial_refund", partialAmount: 3500, ruleNum: 1 },
+  { daysAgo: 34, customerName: "Tahir Mehmood", customerEmail: "tahir.m@gmail.com", store: "woo", items: [["dinner", 1], ["cushions", 1]], orderStatus: "refunded", financialStatus: "partially_refunded", returnReason: "Item arrived damaged — 3 plates chipped", returnStatus: "auto_approved", outcome: "partial_refund", partialAmount: 3500, ruleNum: 1 },
   { daysAgo: 31, customerName: "Bilal Khan", customerEmail: "bilal.khan@gmail.com", store: "shopify", items: [["cushions", 2]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Changed my mind — bought a matching set elsewhere", returnStatus: "rejected", outcome: "denied", ruleNum: 7 },
 
   // Last 30 days — repeat returners + pending queue + recent refunds
-  { daysAgo: 28, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["kurti", 2]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Wrong size — kurti too tight across shoulders", returnStatus: "approved", outcome: "exchange", ruleNum: 2 },
+  { daysAgo: 28, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["kurti", 2], ["dupatta", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Wrong size — kurti too tight across shoulders", returnStatus: "approved", outcome: "exchange", ruleNum: 2 },
   { daysAgo: 26, customerName: "Ahmed Raza", customerEmail: "ahmed.raza@hotmail.com", store: "shopify", items: [["hoodie", 2], ["cushions", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Item arrived damaged — hood drawstring snapped", returnStatus: "approved", outcome: "refund", ruleNum: 1 },
   { daysAgo: 24, customerName: "Sana Iqbal", customerEmail: "sana.iqbal@yahoo.com", store: "woo", items: [["pumps", 1], ["shawl", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Not as described — heel colour is bronze, not nude as shown", returnStatus: "approved", outcome: "refund", ruleNum: 8 },
-  { daysAgo: 22, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["dupatta", 3]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Changed my mind — ordered too many for an event", returnStatus: "approved", outcome: "store_credit", ruleNum: 7 },
-  { daysAgo: 20, customerName: "Ahmed Raza", customerEmail: "ahmed.raza@hotmail.com", store: "shopify", items: [["jacket", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Wrong size — sleeves too short", returnStatus: "pending" },
+  { daysAgo: 22, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["dupatta", 3], ["clips", 2]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Changed my mind — ordered too many for an event", returnStatus: "approved", outcome: "store_credit", ruleNum: 7 },
+  { daysAgo: 20, customerName: "Ahmed Raza", customerEmail: "ahmed.raza@hotmail.com", store: "shopify", items: [["jacket", 1], ["hoodie", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Wrong size — sleeves too short", returnStatus: "pending" },
   { daysAgo: 18, customerName: "Sana Iqbal", customerEmail: "sana.iqbal@yahoo.com", store: "woo", items: [["bedsheets", 1], ["cushions", 2]], orderStatus: "pending", financialStatus: "paid", returnReason: "Not as described — print looks nothing like the website photo", returnStatus: "pending" },
-  { daysAgo: 16, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["suit", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Item arrived damaged — stain on sleeve", returnStatus: "rejected", outcome: "denied", ruleNum: 1 },
+  { daysAgo: 16, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["suit", 1], ["dupatta", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Item arrived damaged — stain on sleeve", returnStatus: "approved", outcome: "refund", ruleNum: 1 },
   { daysAgo: 15, customerName: "Nadia Shah", customerEmail: "nadia.shah@gmail.com", store: "shopify", items: [["dinner", 1], ["cushions", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Changed my mind — found a better set on sale", returnStatus: "pending" },
-  { daysAgo: 12, customerName: "Ahmed Raza", customerEmail: "ahmed.raza@hotmail.com", store: "shopify", items: [["shawl", 1]], orderStatus: "flagged", financialStatus: "paid", returnReason: "Item arrived damaged — loose threads along the border", returnStatus: "flagged", isFraud: true, outcome: "flagged", ruleNum: 4 },
+  { daysAgo: 12, customerName: "Ahmed Raza", customerEmail: "ahmed.raza@hotmail.com", store: "shopify", items: [["shawl", 1], ["hoodie", 1]], orderStatus: "flagged", financialStatus: "paid", returnReason: "Item arrived damaged — loose threads along the border", returnStatus: "flagged", isFraud: true, outcome: "flagged", ruleNum: 4 },
   { daysAgo: 10, customerName: "Sana Iqbal", customerEmail: "sana.iqbal@yahoo.com", store: "woo", items: [["frock", 1], ["kurti", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Wrong size — frock runs small", returnStatus: "pending" },
-  { daysAgo: 8, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["pumps", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Not as described — leather smells of chemicals, not genuine as listed", returnStatus: "approved", outcome: "refund", partialAmount: 5200, ruleNum: 8 },
+  { daysAgo: 8, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["pumps", 1], ["clips", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Not as described — leather smells of chemicals, not genuine as listed", returnStatus: "approved", outcome: "refund", partialAmount: 5200, ruleNum: 8 },
   { daysAgo: 6, customerName: "Mariam Javed", customerEmail: "mariam.javed@gmail.com", store: "shopify", items: [["table", 1], ["cushions", 4]], orderStatus: "pending", financialStatus: "paid", returnReason: "Item arrived damaged — scratch across the tabletop", returnStatus: "pending" },
-  { daysAgo: 4, customerName: "Hina Aslam", customerEmail: "hina.aslam@gmail.com", store: "woo", items: [["hoodie", 3]], orderStatus: "pending", financialStatus: "paid", returnReason: "Wrong size — need XL instead of L", returnStatus: "pending" },
+  { daysAgo: 4, customerName: "Hina Aslam", customerEmail: "hina.aslam@gmail.com", store: "woo", items: [["hoodie", 3], ["clips", 2]], orderStatus: "pending", financialStatus: "paid", returnReason: "Wrong size — need XL instead of L", returnStatus: "pending" },
   { daysAgo: 2, customerName: "Kashif Mehmood", customerEmail: "kashif.m@gmail.com", store: "shopify", items: [["suit", 1], ["dupatta", 1], ["shawl", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Changed my mind — event got cancelled", returnStatus: "pending" },
+  { daysAgo: 3, customerName: "Usman Ali", customerEmail: "usman.ali@gmail.com", store: "shopify", items: [["scrunchie", 1], ["clips", 1]], orderStatus: "refunded", financialStatus: "refunded", returnReason: "Changed my mind — gifts no longer needed", returnStatus: "auto_approved", outcome: "refund", ruleNum: 6 },
+  { daysAgo: 1, customerName: "Fatima Noor", customerEmail: "fatima.noor@gmail.com", store: "shopify", items: [["kurti", 2], ["pumps", 1], ["suit", 1]], orderStatus: "pending", financialStatus: "paid", returnReason: "Item arrived damaged — seams undone on two kurtis", returnStatus: "pending" },
 ]
 
 // ---------------------------------------------------------------------------
@@ -238,9 +285,9 @@ const RULES_SEED: RuleSeed[] = [
   {
     num: 3,
     name: "High-Value Order → Manual Review",
-    description: "IF order total is above the high-value threshold (Rs. 15,000) THEN flag for manual review",
-    conditions: [{ field: "order_total", operator: "greater_than", value: 15000 }],
-    actions: [{ type: "Flag for manual review", config: { threshold: 15000 } }],
+    description: "IF order total is above the high-value threshold (Rs. 5,000) THEN flag for manual review",
+    conditions: [{ field: "order_total", operator: "greater_than", value: 5000 }],
+    actions: [{ type: "Flag for manual review", config: { threshold: 5000 } }],
     priority: 3,
   },
   {
@@ -262,7 +309,7 @@ const RULES_SEED: RuleSeed[] = [
   {
     num: 6,
     name: "Low-Value Item → Refund & Keep",
-    description: "IF order total is under Rs. 1,500 (below return-shipping cost) THEN auto-refund and let the customer keep the item",
+    description: "IF order total is under Rs. 1,500 (return shipping would cost more than the item) THEN auto-refund and let the customer keep the item",
     conditions: [{ field: "order_total", operator: "less_than", value: 1500 }],
     actions: [{ type: "Auto-refund", config: { keepItem: true, skipReturnShipping: true } }],
     priority: 6,
@@ -280,8 +327,8 @@ const RULES_SEED: RuleSeed[] = [
   },
   {
     num: 8,
-    name: "Not As Described + Receipt → Auto-refund",
-    description: "IF return reason contains described AND customer has proof/receipt THEN auto-refund",
+    name: "Not As Described + Proof → Auto-refund",
+    description: "IF return reason contains described AND customer supplied proof (receipt/photo reference) THEN auto-refund",
     conditions: [
       { field: "reason", operator: "contains", value: "described" },
       { field: "has_receipt", operator: "equals", value: true },
@@ -532,15 +579,23 @@ export async function seedAccountSampleData(db: SeedDb, userId: string) {
       userId, storeId: wooStoreId, event: "store.connected", description: "Store connected: Noor Home Goods (WooCommerce)",
       metadata: { platform: "woocommerce" }, ipAddress: "127.0.0.1", isSample: "true", createdAt: daysAgo(75), updatedAt: daysAgo(75),
     },
-    {
-      userId, event: "approval.processed", description: "Approved & processed refund for order #1022 — approved by Ayesha Malik",
-      metadata: { orderNumber: "#1022" }, ipAddress: "127.0.0.1", isSample: "true", createdAt: daysAgo(9), updatedAt: daysAgo(9),
-    },
-    {
-      userId, event: "approval.processed", description: "Approved & processed refund for order #1026 — approved by Bilal Ahmed",
-      metadata: { orderNumber: "#1026" }, ipAddress: "127.0.0.1", isSample: "true", createdAt: daysAgo(5), updatedAt: daysAgo(5),
-    },
   )
+
+  // Human approvals on `approved` returns — derive order numbers from the plan
+  // (numbers are assigned sequentially from #1001 in plan order) instead of
+  // hardcoding references that drift when the plan changes.
+  const approvedRefs = ORDER_PLAN.map((spec, idx) => ({ spec, number: `#${1001 + idx}` }))
+    .filter((x) => x.spec.returnStatus === "approved")
+    .slice(-2)
+  const approvers = ["Ayesha Malik", "Bilal Ahmed"]
+  approvedRefs.forEach((ref, k) => {
+    auditRows.push({
+      userId, event: "approval.processed",
+      description: `Approved & processed refund for order ${ref.number} — approved by ${approvers[k % approvers.length]}`,
+      metadata: { orderNumber: ref.number }, ipAddress: "127.0.0.1", isSample: "true",
+      createdAt: daysAgo(Math.max(1, ref.spec.daysAgo - 1)), updatedAt: daysAgo(Math.max(1, ref.spec.daysAgo - 1)),
+    })
+  })
   if (auditRows.length) await db.insert(s.auditLogs).values(auditRows)
 
   return {
@@ -613,15 +668,18 @@ export async function seedPlatformSampleData(db: SeedDb, merchantPasswordHash: s
         status: st === m.stores - 1 && m.status === "past_due" ? "error" : "active",
         isSample: "true", createdAt: daysAgo(28 + i), updatedAt: now,
       })
-      for (let o = 0; o < Math.ceil(m.orders / m.stores); o++) {
-        orderCount++
-        const days = 5 + ((i * 3 + o * 7) % 70)
-        const hasReturn = o % 3 === 0
-        const reason = PLATFORM_RETURN_REASONS[(i + o) % 4]
-        const amount = 2000 + ((i * 1371 + o * 877) % 22000)
-        await db.insert(s.orders).values({
-          userId, storeId,
-          orderId: `PLT-${i}${st}${o}`,
+    let lastPltOrderId: string | null = null
+    for (let o = 0; o < Math.ceil(m.orders / m.stores); o++) {
+      orderCount++
+      const storeId2 = storeId
+      const days = 5 + ((i * 3 + o * 7) % 70)
+      const hasReturn = o % 3 === 0
+      const reason = PLATFORM_RETURN_REASONS[(i + o) % 4]
+      const amount = 2000 + ((i * 1371 + o * 877) % 22000)
+      lastPltOrderId = `PLT-${i}${st}${o}`
+      await db.insert(s.orders).values({
+        userId, storeId: storeId2,
+        orderId: lastPltOrderId,
           orderNumber: `#${2000 + orderCount}`,
           customerEmail: `customer${orderCount}@example.com`,
           customerName: `Customer ${orderCount}`,
@@ -636,20 +694,32 @@ export async function seedPlatformSampleData(db: SeedDb, merchantPasswordHash: s
           isSample: "true", createdAt: daysAgo(days), updatedAt: now,
         })
       }
-      // One rule for some stores
-      if (st === 0 && i % 2 === 0) {
+      // One rule for some stores — triggerCount derived from real action logs we insert here
+      if (st === 0 && i % 2 === 0 && lastPltOrderId) {
         ruleCount++
+        const ruleName = `Auto-approve small returns (Store ${st + 1})`
+        const hits = (i % 5) + 1
+        const ruleId = crypto.randomUUID()
         await db.insert(s.rules).values({
+          id: ruleId,
           userId, storeId: null,
-          name: `Auto-approve small returns (Store ${st + 1})`,
+          name: ruleName,
           description: "IF order total less than 2000 THEN auto-refund",
           conditions: [{ field: "order_total", operator: "less_than", value: 2000 }],
           actions: [{ type: "Auto-refund", config: {} }],
           logic: "all", priority: 1, status: "active", requiredPlan: m.plan,
-          triggerCount: (i % 5) + 1,
-          lastTriggeredAt: daysAgo(3 + i),
+          triggerCount: hits,
+          lastTriggeredAt: daysAgo(3),
           isSample: "true", createdAt: daysAgo(20), updatedAt: daysAgo(3 + i),
         })
+        for (let h = 0; h < hits; h++) {
+          await db.insert(s.actionLogs).values({
+            userId, storeId, orderId: lastPltOrderId, ruleId, ruleName,
+            actionType: "Auto-refund", status: "success", verified: "true",
+            verificationData: { amount: 1900, currency: "PKR", outcome: "refund" },
+            isSample: "true", createdAt: daysAgo(3 + h), updatedAt: daysAgo(3 + h),
+          })
+        }
       }
     }
   }
@@ -708,7 +778,14 @@ export async function seedSuperadmin(db: SeedDb) {
   let adminId: string
   if (existing.length > 0) {
     adminId = existing[0].id
-    await db.update(s.admins).set({ isSample: "true", updatedAt: now }).where(eq(s.admins.id, adminId))
+    // The demo superadmin email always belongs to the seeder: reset the
+    // password and TOTP flag so documented credentials always work,
+    // mirroring the merchant demo account adopt-and-reset behavior.
+    await db.update(s.admins).set({
+      name: "Quilo Demo Admin",
+      passwordHash: await bcrypt.hash(SUPERADMIN_PASSWORD, 10),
+      totpEnabled: "false", isSample: "true", updatedAt: now,
+    }).where(eq(s.admins.id, adminId))
   } else {
     adminId = crypto.randomUUID()
     await db.insert(s.admins).values({

@@ -65,7 +65,7 @@ router.post("/", audit("rule.created"), validate(createRuleSchema), async (req: 
 
 router.put("/:id", audit("rule.updated"), validate(updateRuleSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const updates = req.body
 
     // Normalize: merge params into config if present
@@ -90,14 +90,14 @@ router.put("/:id", audit("rule.updated"), validate(updateRuleSchema), async (req
     log.info({ ruleId: id, userId: req.userId }, "Rule updated")
     return res.json(rule)
   } catch (error) {
-    log.error({ err: error, ruleId: req.params.id }, "Failed to update rule")
+    log.error({ err: error, ruleId: req.params.id as string }, "Failed to update rule")
     return res.status(500).json({ error: "Failed to update rule" })
   }
 })
 
 router.delete("/:id", audit("rule.deleted"), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     const [existing] = await getDb().select().from(rules).where(and(eq(rules.id, id), eq(rules.userId, req.userId!))).limit(1)
     if (!existing) {
@@ -109,7 +109,7 @@ router.delete("/:id", audit("rule.deleted"), async (req: AuthRequest, res: Respo
     log.info({ ruleId: id, userId: req.userId }, "Rule deleted")
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, ruleId: req.params.id }, "Failed to delete rule")
+    log.error({ err: error, ruleId: req.params.id as string }, "Failed to delete rule")
     return res.status(500).json({ error: "Failed to delete rule" })
   }
 })

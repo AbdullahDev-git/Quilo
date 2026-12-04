@@ -44,6 +44,13 @@ router.get("/", authenticateSuperadmin, async (req: Request, res: Response) => {
       .offset(offset)
 
     const [total] = await db.select({ value: count() }).from(stores)
+    // Platform-wide totals for the header cards — must not be derived from the
+    // current page of rows, otherwise they contradict the overview screen.
+    const [activeStores] = await db
+      .select({ value: count() })
+      .from(stores)
+      .where(eq(stores.status, "active"))
+    const [totalOrders] = await db.select({ value: count() }).from(orders)
 
     // Get order counts per store
     const storeIds = storeList.map(s => s.id)
@@ -61,6 +68,7 @@ router.get("/", authenticateSuperadmin, async (req: Request, res: Response) => {
     return res.json({
       stores: enrichedStores,
       total: total.value,
+      summary: { activeStores: activeStores.value, totalOrders: totalOrders.value },
       page,
       limit,
       totalPages: Math.ceil(total.value / limit),

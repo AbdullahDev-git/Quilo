@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -24,6 +25,7 @@ interface Store {
 interface StoresResponse {
   stores: Store[]
   total: number
+  summary?: { activeStores: number; totalOrders: number }
   page: number
   limit: number
   totalPages: number
@@ -47,7 +49,7 @@ export default function StoresPage() {
       if (search) params.set("search", search)
       params.set("page", String(page))
 
-      const res = await fetch(`/api/superadmin/stores?${params}`, { credentials: "include" })
+      const res = await fetchWithSuperadminCsrf(`/api/superadmin/stores?${params}`, { credentials: "include" })
       if (res.status === 401) {
         router.push("/superadmin/login")
         return
@@ -122,13 +124,13 @@ export default function StoresPage() {
         <StatsCard title="Total Stores" value={data?.total || 0} icon="store" iconColor="bg-blue-50 text-blue-600" />
         <StatsCard
           title="Active Stores"
-          value={data?.stores.filter(s => s.status === "active").length || 0}
+          value={data?.summary?.activeStores ?? data?.stores.filter(s => s.status === "active").length ?? 0}
           icon="check_circle"
           iconColor="bg-green-50 text-green-600"
         />
         <StatsCard
           title="Total Orders"
-          value={data?.stores.reduce((sum, s) => sum + s.orderCount, 0).toLocaleString() || "0"}
+          value={(data?.summary?.totalOrders ?? data?.stores.reduce((sum, s) => sum + s.orderCount, 0) ?? 0).toLocaleString()}
           icon="shopping_cart"
           iconColor="bg-orange-50 text-orange-600"
         />

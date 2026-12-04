@@ -29,10 +29,13 @@ dataset through the **same tables and API routes the real app uses**. Every seed
 is marked `is_sample='true'` so it can be removed without touching real data.
 
 ```bash
-# Populate sample data (safe to re-run; wipes previous sample rows first)
+# 1. Configure DATABASE_URL in .env (PostgreSQL), then create the schema:
+npm run db:migrate    # applies drizzle/0000_init.sql (all tables, incl. is_sample)
+
+# 2. Populate sample data (safe to re-run; wipes previous sample rows first)
 npm run seed:demo
 
-# Remove ONLY sample rows (is_sample='true'); real data is never touched
+# 3. Remove ONLY sample rows (is_sample='true'); real data is never touched
 npm run seed:reset
 ```
 
@@ -47,7 +50,7 @@ What gets seeded:
 
 - 1 demo merchant (Pro plan) with 3 team members (Owner, Admin, Member)
 - 3 stores: Shopify (active), WooCommerce (active), 1 with `error` status for health monitoring
-- 28 orders over 90 days (mixed statuses, 2-4 line items, PKR amounts)
+- 30 orders over 90 days (mixed statuses, 2-4 line items, PKR amounts)
 - Returns across all reasons (damaged, wrong size, not as described, changed mind)
   with refund / exchange / store-credit / partial-refund outcomes
 - Repeat returners (3+ returns in 30 days), 10 approval-queue cases with

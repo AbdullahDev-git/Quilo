@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useSearchParams, useRouter } from "next/navigation"
@@ -35,7 +36,7 @@ export default function AcceptInvitePage() {
     if (!token) return
     setSubmitting(true)
     try {
-      const res = await fetch("/api/team-members/accept", {
+      const res = await fetchWithCsrf("/api/team-members/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),

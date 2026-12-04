@@ -41,6 +41,7 @@ server-run.log
 *.db
 *.db-shm
 *.db-wal
+drizzle-legacy-backup/
 
 # env files (can opt-in for committing if needed)
 .env*

@@ -39,7 +39,7 @@ router.post("/message", validate(chatMessageSchema), async (req: any, res: Respo
 // Get store context for the chatbot (public - widget needs this)
 router.get("/store-context/:storeId", async (req: any, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const context = await getStoreContext(storeId)
 
     if (!context) {
@@ -56,7 +56,7 @@ router.get("/store-context/:storeId", async (req: any, res: Response) => {
       returnPolicySummary: context.returnPolicySummary,
     })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to get store context")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to get store context")
     return res.status(500).json({ error: "Failed to get store context" })
   }
 })
@@ -64,7 +64,7 @@ router.get("/store-context/:storeId", async (req: any, res: Response) => {
 // Refresh store context (merchant only)
 router.post("/store-context/:storeId/refresh", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     clearStoreContextCache(storeId)
     const context = await getStoreContext(storeId)
 
@@ -74,7 +74,7 @@ router.post("/store-context/:storeId/refresh", authenticate, async (req: AuthReq
 
     return res.json({ success: true, context })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to refresh store context")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to refresh store context")
     return res.status(500).json({ error: "Failed to refresh store context" })
   }
 })
@@ -82,7 +82,7 @@ router.post("/store-context/:storeId/refresh", authenticate, async (req: AuthReq
 // Get chat sessions for a store (merchant only)
 router.get("/sessions/:storeId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
 
     const sessions = await getDb()
       .select()
@@ -93,7 +93,7 @@ router.get("/sessions/:storeId", authenticate, async (req: AuthRequest, res: Res
 
     return res.json(sessions)
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to get chat sessions")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to get chat sessions")
     return res.status(500).json({ error: "Failed to get chat sessions" })
   }
 })
@@ -101,7 +101,7 @@ router.get("/sessions/:storeId", authenticate, async (req: AuthRequest, res: Res
 // Get messages for a chat session (merchant only)
 router.get("/sessions/:sessionId/messages", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { sessionId } = req.params
+    const { sessionId } = req.params as { sessionId: string }
 
     const messages = await getDb()
       .select()
@@ -111,7 +111,7 @@ router.get("/sessions/:sessionId/messages", authenticate, async (req: AuthReques
 
     return res.json(messages)
   } catch (error) {
-    log.error({ err: error, sessionId: req.params.sessionId }, "Failed to get chat messages")
+    log.error({ err: error, sessionId: req.params.sessionId as string }, "Failed to get chat messages")
     return res.status(500).json({ error: "Failed to get chat messages" })
   }
 })
@@ -119,7 +119,7 @@ router.get("/sessions/:sessionId/messages", authenticate, async (req: AuthReques
 // Close a chat session (merchant only)
 router.post("/sessions/:sessionId/close", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { sessionId } = req.params
+    const { sessionId } = req.params as { sessionId: string }
 
     await getDb()
       .update(chatSessions)
@@ -131,7 +131,7 @@ router.post("/sessions/:sessionId/close", authenticate, async (req: AuthRequest,
 
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, sessionId: req.params.sessionId }, "Failed to close chat session")
+    log.error({ err: error, sessionId: req.params.sessionId as string }, "Failed to close chat session")
     return res.status(500).json({ error: "Failed to close chat session" })
   }
 })
@@ -139,7 +139,7 @@ router.post("/sessions/:sessionId/close", authenticate, async (req: AuthRequest,
 // Get widget embed code for a store (merchant only)
 router.get("/widget/:storeId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
 
     const embedCode = `<!-- Quilo Chat Widget -->
 <script>
@@ -223,7 +223,7 @@ router.get("/widget/:storeId", authenticate, async (req: AuthRequest, res: Respo
 
     return res.json({ embedCode })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to generate widget code")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to generate widget code")
     return res.status(500).json({ error: "Failed to generate widget code" })
   }
 })

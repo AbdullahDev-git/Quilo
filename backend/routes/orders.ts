@@ -6,6 +6,7 @@ import { eq, and } from "drizzle-orm"
 import { ShopifyService } from "../services/shopify"
 import { validate, syncOrdersSchema, updateOrderStatusSchema, partialRefundSchema } from "../middleware/validate"
 import { createContextLogger } from "../config/logger"
+import { APP_CURRENCY } from "../config/currency"
 
 const log = createContextLogger({ module: "orders" })
 const router = Router()
@@ -29,7 +30,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const [order] = await getDb()
       .select()
       .from(orders)
@@ -42,7 +43,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 
     return res.json(order)
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to fetch order")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to fetch order")
     return res.status(500).json({ error: "Failed to fetch order" })
   }
 })
@@ -50,7 +51,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // Automated-action timeline for the Order Details panel
 router.get("/:id/timeline", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const [order] = await getDb()
       .select()
       .from(orders)
@@ -109,7 +110,7 @@ router.get("/:id/timeline", async (req: AuthRequest, res: Response) => {
 
     return res.json({ timeline, triggeredRule: orderActionLogs.find((a: { ruleName: string | null }) => a.ruleName)?.ruleName || null })
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to fetch order timeline")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to fetch order timeline")
     return res.status(500).json({ error: "Failed to fetch order timeline" })
   }
 })
@@ -117,7 +118,7 @@ router.get("/:id/timeline", async (req: AuthRequest, res: Response) => {
 // Step 10: Partial refund endpoint
 router.post("/:id/partial-refund", validate(partialRefundSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { lineItems, reason } = req.body
 
     const [order] = await getDb()
@@ -163,7 +164,7 @@ router.post("/:id/partial-refund", validate(partialRefundSchema), async (req: Au
     log.info({ orderId: order.orderId, lineItems: lineItems.length }, "Partial refund processed")
     return res.json({ success: true, refund: refundResult.refund })
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to process partial refund")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to process partial refund")
     return res.status(500).json({ error: "Failed to process partial refund" })
   }
 })
@@ -214,7 +215,7 @@ router.post("/sync", validate(syncOrdersSchema), async (req: AuthRequest, res: R
             ? `${shopifyOrder.customer.first_name} ${shopifyOrder.customer.last_name}`.trim()
             : "",
           totalAmount: shopifyOrder.total_price || "0",
-          currency: shopifyOrder.currency || "USD",
+          currency: shopifyOrder.currency || APP_CURRENCY,
           status: shopifyOrder.financial_status || "pending",
           financialStatus: shopifyOrder.financial_status,
           fulfillmentStatus: shopifyOrder.fulfillment_status,
@@ -246,7 +247,7 @@ router.post("/sync", validate(syncOrdersSchema), async (req: AuthRequest, res: R
 
 router.put("/:id/status", validate(updateOrderStatusSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { status, returnStatus, returnReason } = req.body
 
     await getDb()
@@ -268,7 +269,7 @@ router.put("/:id/status", validate(updateOrderStatusSchema), async (req: AuthReq
     log.info({ orderId: id, status, returnStatus }, "Order status updated")
     return res.json(order)
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to update order")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to update order")
     return res.status(500).json({ error: "Failed to update order" })
   }
 })

@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { toast } from "@/components/toast"
@@ -20,23 +21,33 @@ interface Order {
   customerName: string
   totalAmount: string
   currency: string
-  status: string
-  financialStatus: string
-  fulfillmentStatus: string
-  lineItems: string
-  returnReason: string
-  returnStatus: string
+  status: string | null
+  financialStatus: string | null
+  fulfillmentStatus: string | null
+  lineItems: OrderItem[] | string | null
+  returnReason: string | null
+  returnStatus: string | null
   isFraud: string
   createdAt: string
 }
 
+function parseLineItems(raw: Order["lineItems"]): OrderItem[] {
+  if (Array.isArray(raw)) return raw
+  if (typeof raw === "string") {
+    try { return JSON.parse(raw) } catch { return [] }
+  }
+  return []
+}
+
 interface TimelineEvent {
   id: string
-  actionType: string
+  type: "action" | "audit"
+  action: string
+  rule?: string | null
   status: string
-  details?: string | null
+  detail?: string | null
+  verified?: boolean
   createdAt: string
-  ruleNum?: number | null
 }
 
 export default function OrdersPage() {
@@ -54,7 +65,7 @@ export default function OrdersPage() {
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch("/api/orders")
+      const res = await fetchWithCsrf("/api/orders")
       if (res.ok) {
         const data = await res.json()
         setOrders(Array.isArray(data) ? data : [])
@@ -71,7 +82,7 @@ export default function OrdersPage() {
 
   const fetchStoreId = async () => {
     try {
-      const res = await fetch("/api/stores")
+      const res = await fetchWithCsrf("/api/stores")
       if (res.ok) {
         const stores = await res.json()
         if (stores.length > 0) {
@@ -86,7 +97,7 @@ export default function OrdersPage() {
   const fetchTimeline = async (orderId: string) => {
     setTimelineLoading(true)
     try {
-      const res = await fetch(`/api/orders/${orderId}/timeline`)
+      const res = await fetchWithCsrf(`/api/orders/${orderId}/timeline`)
       if (res.ok) {
         const data = await res.json()
         setTimeline(data.timeline || [])
@@ -116,7 +127,7 @@ export default function OrdersPage() {
     setSyncing(true)
     toast("Syncing orders from your store...", "info")
     try {
-      const res = await fetch("/api/orders", {
+      const res = await fetchWithCsrf("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ storeId }),
@@ -160,7 +171,7 @@ export default function OrdersPage() {
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, status, returnStatus } : null)
     toast(`Status updated to ${returnStatus}`, "success")
     try {
-      await fetch(`/api/orders/${id}/status`, {
+      await fetchWithCsrf(`/api/orders/${id}/status`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, returnStatus }),
@@ -171,7 +182,7 @@ export default function OrdersPage() {
   const approveAndRefund = async (id: string) => {
     setApproving(true)
     try {
-      const res = await fetch(`/api/approvals/${id}/approve`, { method: "POST" })
+      const res = await fetchWithCsrf(`/api/approvals/${id}/approve`, { method: "POST" })
       if (res.ok) {
         toast("Return approved and refund processed", "success")
         fetchOrders()
@@ -192,7 +203,7 @@ export default function OrdersPage() {
     setAnalyzing(true)
     setAiAnalysis(null)
     try {
-      const res = await fetch("/api/ai/analyze-order", {
+      const res = await fetchWithCsrf("/api/ai/analyze-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId }),
@@ -215,16 +226,16 @@ export default function OrdersPage() {
     return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
   }
 
-  const getStatusBadge = (status: string) => {
-    const s = status.toLowerCase()
+  const getStatusBadge = (status: string | null) => {
+    const s = (status ?? "").toLowerCase()
     if (s === "pending" || s === "refunded" || s === "returned") return "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
     if (s === "processing" || s === "in_progress") return "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
     if (s === "denied" || s === "cancelled") return "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]"
     return "bg-muted text-muted-foreground"
   }
 
-  const getReturnBadge = (status: string) => {
-    const s = status.toLowerCase()
+  const getReturnBadge = (status: string | null) => {
+    const s = (status ?? "").toLowerCase()
     if (s === "auto_approved" || s === "approved") return "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
     if (s === "pending" || s === "Pending") return "bg-[#ffdbcc] text-[#7a3003] dark:bg-[#ffdbcc]/20 dark:text-[#ffdbcc]"
     if (s === "flagged") return "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]"
@@ -290,7 +301,7 @@ export default function OrdersPage() {
                 </td>
                 <td className="px-6 py-4">
                   <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-tight flex items-center w-fit gap-1 ${getReturnBadge(order.returnStatus)}`}>
-                    {order.returnStatus}
+                    {order.returnStatus || "none"}
                   </span>
                 </td>
                 <td className="px-6 py-4 font-medium text-body-md">{formatMoney(order.totalAmount, { currency: order.currency })}</td>
@@ -351,14 +362,14 @@ export default function OrdersPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-body-sm text-muted-foreground">Financial Status</span>
-                  <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-tight ${getStatusBadge(selected.financialStatus)}`}>
-                    {selected.financialStatus}
+                  <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-tight ${getStatusBadge(selected.financialStatus || selected.status)}`}>
+                    {selected.financialStatus || selected.status || "N/A"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-body-sm text-muted-foreground">Return Status</span>
                   <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-tight ${getReturnBadge(selected.returnStatus)}`}>
-                    {selected.returnStatus}
+                    {selected.returnStatus || "none"}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -370,7 +381,7 @@ export default function OrdersPage() {
               <div className="mb-6">
                 <h4 className="text-body-sm font-bold text-muted-foreground uppercase tracking-wider mb-2">Line Items</h4>
                 <div className="space-y-2">
-                  {JSON.parse(selected.lineItems || "[]").map((item: any, idx: number) => (
+                  {parseLineItems(selected.lineItems).map((item, idx) => (
                     <div key={idx} className="flex justify-between items-center py-2 px-3 bg-surface-container-low rounded-lg">
                       <div>
                         <p className="text-body-md font-medium text-foreground">{item.title}</p>
@@ -397,7 +408,7 @@ export default function OrdersPage() {
                   <p className="text-body-sm text-muted-foreground py-3">No automated actions recorded for this order yet.</p>
                 ) : (
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {timeline.map((entry: any) => (
+                    {timeline.map((entry) => (
                       <div key={entry.id} className="flex items-start gap-3 py-2 px-3 bg-surface-container-low rounded-lg">
                         <span className={`material-symbols-outlined text-[18px] mt-0.5 ${entry.status === "success" || entry.status === "logged" ? "text-secondary" : entry.status === "skipped" ? "text-muted-foreground" : "text-destructive"}`}>
                           {entry.status === "skipped" ? "rule" : entry.type === "audit" ? "history" : "bolt"}

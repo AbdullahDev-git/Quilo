@@ -2,7 +2,7 @@ import { Router, Response } from "express"
 import { getDb } from "../config/database"
 import { orders, stores, actionLogs } from "../models/schema"
 import { AuthRequest, authenticate } from "../middleware/auth"
-import { eq, and, gte, desc, count } from "drizzle-orm"
+import { eq, and, gte, desc, count, isNotNull } from "drizzle-orm"
 import { ShopifyService } from "../services/shopify"
 import { createContextLogger } from "../config/logger"
 import { checkRefundAllowed, recordRefund } from "../services/spend-caps"
@@ -28,7 +28,8 @@ async function computeRiskLevel(db: any, order: any): Promise<{ level: "low" | "
     reasons.push(`Elevated order value: ${formatMoney(orderValue)}`)
   }
 
-  // 2. Velocity check - recent returns from same customer
+  // 2. Velocity check - recent returns from same customer (any status counts,
+  // excluding already-rejected ones so a denied return doesn't penalize later)
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   if (order.customerEmail) {
     const recentReturns = await db
@@ -39,7 +40,7 @@ async function computeRiskLevel(db: any, order: any): Promise<{ level: "low" | "
           eq(orders.userId, order.userId),
           eq(orders.customerEmail, order.customerEmail),
           gte(orders.createdAt, thirtyDaysAgo),
-          eq(orders.returnStatus, "approved")
+          isNotNull(orders.returnStatus),
         )
       )
     
@@ -139,12 +140,13 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       })
     )
 
-    // Compute risk for flagged orders (always high)
-    const flaggedWithRisk = flaggedOrders.map((order) => ({
-      ...order,
-      riskLevel: "high" as const,
-      riskReasons: ["Previously flagged as fraud"]
-    }))
+    // Compute risk for flagged orders the same way (fraud flag feeds the score)
+    const flaggedWithRisk = await Promise.all(
+      flaggedOrders.map(async (order) => {
+        const risk = await computeRiskLevel(getDb(), order)
+        return { ...order, riskLevel: risk.level, riskReasons: risk.reasons }
+      })
+    )
 
     return res.json({ pending: pendingWithRisk, flagged: flaggedWithRisk })
   } catch (error) {
@@ -156,7 +158,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 // Step 8: Approve = Actual Shopify Refund
 router.post("/:id/approve", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     const [order] = await getDb().select().from(orders).where(and(eq(orders.id, id), eq(orders.userId, req.userId!))).limit(1)
     if (!order) {
@@ -217,14 +219,14 @@ router.post("/:id/approve", async (req: AuthRequest, res: Response) => {
     log.info({ orderId: id, userId: req.userId, refundSuccess: refundResult.success, spendCapExceeded: !spendCapCheck.allowed }, "Order approved")
     return res.json({ ...updated, refundResult, spendCapExceeded: !spendCapCheck.allowed })
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to approve order")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to approve order")
     return res.status(500).json({ error: "Failed to approve order" })
   }
 })
 
 router.post("/:id/reject", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     await getDb()
       .update(orders)
@@ -242,14 +244,14 @@ router.post("/:id/reject", async (req: AuthRequest, res: Response) => {
     log.info({ orderId: id, userId: req.userId }, "Order rejected")
     return res.json(order)
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to reject order")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to reject order")
     return res.status(500).json({ error: "Failed to reject order" })
   }
 })
 
 router.post("/:id/flag", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     await getDb()
       .update(orders)
@@ -267,7 +269,7 @@ router.post("/:id/flag", async (req: AuthRequest, res: Response) => {
     log.info({ orderId: id, userId: req.userId }, "Order flagged")
     return res.json(order)
   } catch (error) {
-    log.error({ err: error, orderId: req.params.id }, "Failed to flag order")
+    log.error({ err: error, orderId: req.params.id as string }, "Failed to flag order")
     return res.status(500).json({ error: "Failed to flag order" })
   }
 })

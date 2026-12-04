@@ -5,7 +5,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:4000"
 export async function GET(req: Request) {
   try {
     const cookie = req.headers.get("cookie") || ""
-    const res = await fetch(`${API_URL}/api/rules`, { headers: { cookie } })
+    const res = await fetch(`${API_URL}/api/rules`, { headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" } })
     if (!res.ok) return NextResponse.json({ error: "Failed to fetch rules" }, { status: res.status })
     const data = await res.json()
     return NextResponse.json(data)
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     const body = await req.json()
     const res = await fetch(`${API_URL}/api/rules`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: { "Content-Type": "application/json", cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       body: JSON.stringify(body),
     })
     const data = await res.json()

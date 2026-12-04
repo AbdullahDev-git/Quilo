@@ -21,7 +21,7 @@ async function main() {
   }
   console.log("----------------------------------------")
   console.log(`  Total rows removed: ${total}`)
-  console.log("  Real (non-sample) data was not touched.")
+  console.log("  Rows belonging to real (non-demo) accounts were not touched.")
   console.log("========================================\n")
   process.exit(0)
 }

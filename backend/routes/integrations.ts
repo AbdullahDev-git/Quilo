@@ -24,7 +24,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 // POST /api/integrations/:type/connect - Connect a specific integration type
 router.post("/:type/connect", async (req: AuthRequest, res: Response) => {
   try {
-    const { type } = req.params
+    const { type } = req.params as { type: string }
     const { config } = req.body
 
     if (!type) {
@@ -93,7 +93,7 @@ router.post("/", validate(createIntegrationSchema), async (req: AuthRequest, res
 
 router.delete("/:type", async (req: AuthRequest, res: Response) => {
   try {
-    const { type } = req.params
+    const { type } = req.params as { type: string }
 
     const [integration] = await getDb().select().from(integrations).where(and(eq(integrations.userId, req.userId!), eq(integrations.type, type))).limit(1)
 
@@ -106,7 +106,7 @@ router.delete("/:type", async (req: AuthRequest, res: Response) => {
     log.info({ type, userId: req.userId }, "Integration disconnected")
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, type: req.params.type }, "Failed to disconnect integration")
+    log.error({ err: error, type: req.params.type as string }, "Failed to disconnect integration")
     return res.status(500).json({ error: "Failed to disconnect integration" })
   }
 })

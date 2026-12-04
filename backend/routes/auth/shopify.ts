@@ -71,7 +71,7 @@ router.get("/callback", async (req: Request, res: Response) => {
     let shopifyStoreId = ""
 
     if (shopResponse.ok) {
-      const shopData = await shopResponse.json()
+      const shopData = (await shopResponse.json()) as { shop?: { name?: string; id?: string | number } }
       shopName = shopData.shop?.name || shopName
       shopifyStoreId = String(shopData.shop?.id || "")
     }

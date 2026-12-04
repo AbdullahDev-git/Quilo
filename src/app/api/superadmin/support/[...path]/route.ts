@@ -7,7 +7,7 @@ async function proxy(req: Request, path: string[]) {
   const url = new URL(req.url)
   const backendUrl = `${API_URL}/api/superadmin/support/${path.join("/")}${url.search}`
 
-  const init: RequestInit = { headers: { cookie } }
+  const init: RequestInit = { headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" } }
   if (req.method !== "GET" && req.method !== "HEAD") {
     init.method = req.method
     init.headers = { ...init.headers, "Content-Type": "application/json" }

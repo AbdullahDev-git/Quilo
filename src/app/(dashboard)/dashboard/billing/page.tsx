@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 
@@ -34,8 +35,8 @@ export default function BillingPage() {
   const fetchData = async () => {
     try {
       const [subRes, plansRes] = await Promise.all([
-        fetch("/api/billing/subscription"),
-        fetch("/api/billing/products"),
+        fetchWithCsrf("/api/billing/subscription"),
+        fetchWithCsrf("/api/billing/products"),
       ])
 
       if (subRes.ok) {
@@ -78,7 +79,7 @@ export default function BillingPage() {
   const handleSubscribe = async (variantId: number) => {
     setProcessing("subscribe")
     try {
-      const res = await fetch("/api/billing/checkout", {
+      const res = await fetchWithCsrf("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ variantId }),
@@ -103,7 +104,7 @@ export default function BillingPage() {
 
     setProcessing("cancel")
     try {
-      const res = await fetch("/api/billing/cancel", {
+      const res = await fetchWithCsrf("/api/billing/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscriptionId: subscription.lemonSqueezyId }),

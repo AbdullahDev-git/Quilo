@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/auth-context"
@@ -63,7 +64,7 @@ export default function ChatbotPage() {
 
   const fetchStores = async () => {
     try {
-      const res = await fetch("/api/stores")
+      const res = await fetchWithCsrf("/api/stores")
       const data = await res.json()
       const activeStores = data.filter((s: Store) => s.status === "active")
       setStores(activeStores)
@@ -77,7 +78,7 @@ export default function ChatbotPage() {
 
   const fetchSessions = async () => {
     try {
-      const res = await fetch(`/api/chat/sessions/by-store/${selectedStore}`)
+      const res = await fetchWithCsrf(`/api/chat/sessions/by-store/${selectedStore}`)
       const data = await res.json()
       setSessions(data)
     } catch (error) {
@@ -87,7 +88,7 @@ export default function ChatbotPage() {
 
   const fetchMessages = async () => {
     try {
-      const res = await fetch(`/api/chat/sessions/by-id/${selectedSession}/messages`)
+      const res = await fetchWithCsrf(`/api/chat/sessions/by-id/${selectedSession}/messages`)
       const data = await res.json()
       setMessages(data)
     } catch (error) {
@@ -97,7 +98,7 @@ export default function ChatbotPage() {
 
   const fetchEmbedCode = async () => {
     try {
-      const res = await fetch(`/api/chat/widget/${selectedStore}`)
+      const res = await fetchWithCsrf(`/api/chat/widget/${selectedStore}`)
       const data = await res.json()
       setEmbedCode(data.embedCode || "")
     } catch (error) {
@@ -108,7 +109,7 @@ export default function ChatbotPage() {
   const refreshContext = async () => {
     setLoading(true)
     try {
-      await fetch(`/api/chat/store-context/${selectedStore}`, { method: "POST" })
+      await fetchWithCsrf(`/api/chat/store-context/${selectedStore}`, { method: "POST" })
       alert("Store context refreshed!")
     } catch (error) {
       alert("Failed to refresh context")

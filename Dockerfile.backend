@@ -1,0 +1,10 @@
+# Backend (Express + workers) - runs via tsx
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY backend ./backend
+COPY drizzle ./drizzle
+ENV NODE_ENV=production
+EXPOSE 4000
+CMD ["npm", "run", "server"]

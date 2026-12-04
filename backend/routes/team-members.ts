@@ -141,7 +141,7 @@ router.post("/accept", async (req: any, res: Response) => {
 // Update member role (authenticated owner)
 router.put("/:id", authenticate, validate(updateTeamMemberSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { role } = req.body
 
     await getDb()
@@ -158,7 +158,7 @@ router.put("/:id", authenticate, validate(updateTeamMemberSchema), async (req: A
     log.info({ memberId: id, role, userId: req.userId }, "Team member role updated")
     return res.json(member)
   } catch (error) {
-    log.error({ err: error, memberId: req.params.id }, "Failed to update team member")
+    log.error({ err: error, memberId: req.params.id as string }, "Failed to update team member")
     return res.status(500).json({ error: "Failed to update team member" })
   }
 })
@@ -166,7 +166,7 @@ router.put("/:id", authenticate, validate(updateTeamMemberSchema), async (req: A
 // Remove member (authenticated owner)
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     const [member] = await getDb()
       .select()
@@ -185,7 +185,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     log.info({ memberId: id, userId: req.userId }, "Team member removed")
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, memberId: req.params.id }, "Failed to remove team member")
+    log.error({ err: error, memberId: req.params.id as string }, "Failed to remove team member")
     return res.status(500).json({ error: "Failed to remove team member" })
   }
 })

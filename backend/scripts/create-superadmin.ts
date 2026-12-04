@@ -10,11 +10,22 @@ import { config } from "../config"
  */
 
 async function createSuperadmin() {
-  await initDatabase()
-
-  const email = process.argv[2] || "admin@quilo.io"
-  const password = process.argv[3] || "SuperAdmin123!"
+  const email = process.argv[2]
+  const password = process.argv[3]
   const name = process.argv[4] || "Platform Admin"
+
+  if (!email || !password) {
+    console.error("Usage: npx tsx backend/scripts/create-superadmin.ts <email> <password> [name]")
+    console.error("A strong password is required (no default).")
+    process.exit(1)
+  }
+
+  if (password.length < 12) {
+    console.error("Password must be at least 12 characters long.")
+    process.exit(1)
+  }
+
+  await initDatabase()
 
   console.log("Creating superadmin account...")
   console.log(`Email: ${email}`)

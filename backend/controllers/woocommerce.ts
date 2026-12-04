@@ -10,7 +10,7 @@ const log = createContextLogger({ module: "woocommerce-sync" })
 
 export async function syncWooOrders(req: AuthRequest, res: Response) {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const userId = req.userId
 
     const db = getDb()
@@ -90,7 +90,7 @@ export async function syncWooOrders(req: AuthRequest, res: Response) {
     log.info({ storeId, userId, synced: syncedCount }, "WooCommerce orders synced")
     return res.json({ synced: syncedCount })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "WooCommerce order sync failed")
+    log.error({ err: error, storeId: req.params.storeId as string }, "WooCommerce order sync failed")
     return res.status(500).json({ error: "Order sync failed" })
   }
 }

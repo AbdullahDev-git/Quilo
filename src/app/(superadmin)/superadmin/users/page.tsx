@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -23,6 +24,7 @@ interface User {
 interface UsersResponse {
   users: User[]
   total: number
+  summary?: { activeUsers: number; lockedUsers: number }
   page: number
   limit: number
   totalPages: number
@@ -46,7 +48,7 @@ export default function UsersPage() {
       if (search) params.set("search", search)
       params.set("page", String(page))
 
-      const res = await fetch(`/api/superadmin/users?${params}`, { credentials: "include" })
+      const res = await fetchWithSuperadminCsrf(`/api/superadmin/users?${params}`, { credentials: "include" })
       if (res.status === 401) {
         router.push("/superadmin/login")
         return
@@ -64,7 +66,7 @@ export default function UsersPage() {
   const handleLockUser = async (userId: string) => {
     if (!confirm("Lock this user?")) return
     try {
-      const res = await fetch(`/api/superadmin/users/${userId}/lock`, { method: "POST", credentials: "include" })
+      const res = await fetchWithSuperadminCsrf(`/api/superadmin/users/${userId}/lock`, { method: "POST", credentials: "include" })
       if (res.ok) fetchUsers()
     } catch (err) {
       console.error("Failed to lock user:", err)
@@ -73,7 +75,7 @@ export default function UsersPage() {
 
   const handleUnlockUser = async (userId: string) => {
     try {
-      const res = await fetch(`/api/superadmin/users/${userId}/unlock`, { method: "POST", credentials: "include" })
+      const res = await fetchWithSuperadminCsrf(`/api/superadmin/users/${userId}/unlock`, { method: "POST", credentials: "include" })
       if (res.ok) fetchUsers()
     } catch (err) {
       console.error("Failed to unlock user:", err)
@@ -163,8 +165,8 @@ export default function UsersPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <StatsCard title="Total Users" value={data?.total || 0} icon="people" iconColor="bg-blue-50 text-blue-600" />
-        <StatsCard title="Active Users" value={data?.users.filter(u => u.status === "active").length || 0} icon="check_circle" iconColor="bg-green-50 text-green-600" />
-        <StatsCard title="Locked Users" value={data?.users.filter(u => u.status === "locked").length || 0} icon="lock" iconColor="bg-red-50 text-red-600" />
+        <StatsCard title="Active Users" value={data?.summary?.activeUsers ?? data?.users.filter(u => u.status === "active").length ?? 0} icon="check_circle" iconColor="bg-green-50 text-green-600" />
+        <StatsCard title="Locked Users" value={data?.summary?.lockedUsers ?? data?.users.filter(u => u.status === "locked").length ?? 0} icon="lock" iconColor="bg-red-50 text-red-600" />
       </div>
 
       <div className="mb-4">

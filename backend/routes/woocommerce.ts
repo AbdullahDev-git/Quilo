@@ -116,7 +116,7 @@ router.post("/sync-orders/:storeId", authenticate, syncWooOrders)
 // GET /api/woocommerce/orders/:storeId — fetch orders from WooCommerce API
 router.get("/orders/:storeId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const [store] = await getDb()
       .select()
       .from(stores)
@@ -133,7 +133,7 @@ router.get("/orders/:storeId", authenticate, async (req: AuthRequest, res: Respo
 
     return res.json(orders)
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to fetch WooCommerce orders")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to fetch WooCommerce orders")
     return res.status(500).json({ error: "Failed to fetch orders" })
   }
 })

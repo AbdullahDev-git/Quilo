@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -71,9 +72,9 @@ export default function RulesMonitorPage() {
       params.set("page", String(page))
 
       const [rulesRes, defsRes, statsRes] = await Promise.all([
-        fetch(`/api/superadmin/rules?${params}`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
-        fetch(`/api/superadmin/rules/definitions`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
-        fetch(`/api/superadmin/rules/stats`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
+        fetchWithSuperadminCsrf(`/api/superadmin/rules?${params}`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
+        fetchWithSuperadminCsrf(`/api/superadmin/rules/definitions`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
+        fetchWithSuperadminCsrf(`/api/superadmin/rules/stats`, { credentials: "include", signal: AbortSignal.timeout(10000) }),
       ])
 
       if (rulesRes.status === 401) {
@@ -97,7 +98,7 @@ export default function RulesMonitorPage() {
 
   async function toggleDefinition(id: string, currentEnabled: string) {
     try {
-      await fetch(`/api/superadmin/rules/definitions/${id}`, {
+      await fetchWithSuperadminCsrf(`/api/superadmin/rules/definitions/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -111,7 +112,7 @@ export default function RulesMonitorPage() {
 
   async function updatePlan(id: string, newPlan: string) {
     try {
-      await fetch(`/api/superadmin/rules/definitions/${id}`, {
+      await fetchWithSuperadminCsrf(`/api/superadmin/rules/definitions/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

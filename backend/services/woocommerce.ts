@@ -112,7 +112,7 @@ export class WooCommerceService {
       throw new Error(`WooCommerce API error: ${response.status} ${response.statusText}`)
     }
 
-    return response.json()
+    return response.json() as any
   }
 
   async getProducts(limit = 50): Promise<any[]> {

@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts"
@@ -108,7 +109,7 @@ export default function AnalyticsPage() {
   const fetchData = React.useCallback(async (periodDays: number, chart: string) => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/analytics?days=${periodDays}&chart=${chart.toLowerCase()}`)
+      const res = await fetchWithCsrf(`/api/analytics?days=${periodDays}&chart=${chart.toLowerCase()}`)
       const json = await res.json()
       setData(json)
     } catch {
@@ -437,7 +438,7 @@ export default function AnalyticsPage() {
                     <YAxis tick={{ fontSize: 11, fill: "#777584" }} axisLine={{ stroke: "#e5eeff" }} tickFormatter={(v) => formatMoney(Number(v), { compact: true })} />
                     <Tooltip
                       contentStyle={{ borderRadius: "8px", border: "1px solid #e5eeff", fontSize: "12px" }}
-                      formatter={(value) => [formatMoney(Array.isArray(value) ? value[0] ?? 0 : value ?? 0), ""]}
+                      formatter={(value) => formatMoney(Array.isArray(value) ? value[0] ?? 0 : value ?? 0)}
                     />
                     <Line type="monotone" dataKey="projected" stroke="#93c5fd" strokeWidth={2} strokeDasharray="5 5" dot={false} name="Projected" />
                     <Line type="monotone" dataKey="actual" stroke="#1f108e" strokeWidth={2} dot={{ fill: "#1f108e", r: 4 }} name="Actual" />

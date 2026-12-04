@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -50,7 +51,7 @@ export default function ConfigurationPage() {
   async function fetchConfig() {
     setLoading(true)
     try {
-      const res = await fetch("/api/superadmin/config", { credentials: "include" })
+      const res = await fetchWithSuperadminCsrf("/api/superadmin/config", { credentials: "include" })
       if (res.status === 401) {
         router.push("/superadmin/login")
         return
@@ -71,7 +72,7 @@ export default function ConfigurationPage() {
     setSaving(true)
     try {
       const updates = Object.entries(editedValues).map(([key, value]) => ({ key, value }))
-      await fetch("/api/superadmin/config", {
+      await fetchWithSuperadminCsrf("/api/superadmin/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

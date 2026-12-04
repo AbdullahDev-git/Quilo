@@ -12,6 +12,7 @@ export async function POST(req: Request) {
       headers: {
         "Content-Type": "application/json",
         cookie,
+        "x-csrf-token": req.headers.get("x-csrf-token") || "",
       },
       body,
     })

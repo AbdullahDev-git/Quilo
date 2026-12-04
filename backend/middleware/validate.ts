@@ -16,7 +16,14 @@ export function validate(schema: z.ZodSchema) {
 export const registerSchema = z.object({
   email: z.string().email("Invalid email address"),
   name: z.string().min(1, "Name is required").max(100),
-  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  password: z
+    .string()
+    .min(10, "Password must be at least 10 characters")
+    .max(128)
+    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number")
+    .regex(/[^a-zA-Z0-9]/, "Password must contain at least one special character"),
 })
 
 export const loginSchema = z.object({
@@ -44,8 +51,8 @@ export const createRuleSchema = z.object({
       "Instant refund", "Send email notification", "Fulfill order", "Create discount",
       "Update product", "Send webhook", "Update order tags",
     ]),
-    config: z.record(z.any()).optional(),
-    params: z.record(z.any()).optional(),
+    config: z.record(z.string(), z.any()).optional(),
+    params: z.record(z.string(), z.any()).optional(),
   })).min(1, "At least one action is required"),
   logic: z.enum(["all", "any"]).optional().default("all"),
   priority: z.number().int().min(0).max(100).optional().default(0),
@@ -69,8 +76,8 @@ export const updateRuleSchema = z.object({
       "Instant refund", "Send email notification", "Fulfill order", "Create discount",
       "Update product", "Send webhook", "Update order tags",
     ]),
-    config: z.record(z.any()).optional(),
-    params: z.record(z.any()).optional(),
+    config: z.record(z.string(), z.any()).optional(),
+    params: z.record(z.string(), z.any()).optional(),
   })).optional(),
   logic: z.enum(["all", "any"]).optional(),
   priority: z.number().int().min(0).max(100).optional(),
@@ -139,7 +146,7 @@ export const updateWebhookSchema = z.object({
 export const createIntegrationSchema = z.object({
   name: z.string().min(1).max(200),
   type: z.string().min(1),
-  config: z.record(z.any()),
+  config: z.record(z.string(), z.any()),
 })
 
 export const updateSpendCapSchema = z.object({

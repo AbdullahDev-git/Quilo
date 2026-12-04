@@ -35,7 +35,7 @@ export class LemonSqueezyService {
       throw new Error(`Lemon Squeezy API error: ${response.status} ${response.statusText} - ${errorBody}`)
     }
 
-    return response.json()
+    return response.json() as any
   }
 
   async createCheckout(

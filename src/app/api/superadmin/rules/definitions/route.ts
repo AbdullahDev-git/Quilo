@@ -6,7 +6,7 @@ export async function GET(req: Request) {
   try {
     const cookie = req.headers.get("cookie") || ""
     const res = await fetch(`${API_URL}/api/superadmin/rules/definitions`, {
-      headers: { cookie },
+      headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
     })
     const data = await res.json()
     return NextResponse.json(data, { status: res.status })
@@ -24,7 +24,7 @@ export async function PUT(req: Request) {
 
     const res = await fetch(`${API_URL}/api/superadmin/rules/definitions/${id}`, {
       method: "PUT",
-      headers: { cookie, "Content-Type": "application/json" },
+      headers: { cookie, "Content-Type": "application/json", "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       body: JSON.stringify(body),
     })
 

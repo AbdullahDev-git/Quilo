@@ -14,7 +14,7 @@ export async function POST(
       `${BACKEND_URL}/api/woocommerce/sync-orders/${storeId}`,
       {
         method: "POST",
-        headers: { cookie },
+        headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       }
     )
 

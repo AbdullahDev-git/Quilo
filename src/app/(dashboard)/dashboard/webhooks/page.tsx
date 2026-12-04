@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 
@@ -32,7 +33,7 @@ export default function WebhooksPage() {
 
   const fetchWebhooks = async () => {
     try {
-      const res = await fetch("/api/webhooks")
+      const res = await fetchWithCsrf("/api/webhooks")
       if (res.ok) {
         const data = await res.json()
         setWebhooks(data)
@@ -46,7 +47,7 @@ export default function WebhooksPage() {
 
   const fetchStores = async () => {
     try {
-      const res = await fetch("/api/stores")
+      const res = await fetchWithCsrf("/api/stores")
       if (res.ok) {
         const data = await res.json()
         setStores(data.filter((s: Store) => s.status === "active"))
@@ -64,7 +65,7 @@ export default function WebhooksPage() {
   const createWebhook = async () => {
     setCreating(true)
     try {
-      const res = await fetch("/api/webhooks", {
+      const res = await fetchWithCsrf("/api/webhooks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, endpoint, status: "active", storeId }),
@@ -87,7 +88,7 @@ export default function WebhooksPage() {
   }
 
   const deleteWebhook = async (id: string) => {
-    const res = await fetch(`/api/webhooks/${id}`, { method: "DELETE" })
+    const res = await fetchWithCsrf(`/api/webhooks/${id}`, { method: "DELETE" })
     if (res.ok) fetchWebhooks()
   }
 

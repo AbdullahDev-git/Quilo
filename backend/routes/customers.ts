@@ -13,7 +13,7 @@ router.use(authenticate)
 // Step 7: Customer History Lookup + risk score
 router.get("/:email/history", async (req: AuthRequest, res: Response) => {
   try {
-    const { email } = req.params
+    const { email } = req.params as { email: string }
 
     // Fetch all orders for this customer email
     const customerOrders = await getDb()
@@ -102,7 +102,7 @@ router.get("/:email/history", async (req: AuthRequest, res: Response) => {
     log.info({ email, riskScore, riskLevel, totalOrders }, "Customer history retrieved")
     return res.json(history)
   } catch (error) {
-    log.error({ err: error, email: req.params.email }, "Failed to fetch customer history")
+    log.error({ err: error, email: req.params.email as string }, "Failed to fetch customer history")
     return res.status(500).json({ error: "Failed to fetch customer history" })
   }
 })

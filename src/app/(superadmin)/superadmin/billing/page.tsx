@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -46,7 +47,7 @@ export default function BillingPage() {
   async function fetchBilling() {
     setLoading(true)
     try {
-      const res = await fetch("/api/superadmin/billing", { credentials: "include" })
+      const res = await fetchWithSuperadminCsrf("/api/superadmin/billing", { credentials: "include" })
       if (res.status === 401) {
         router.push("/superadmin/login")
         return

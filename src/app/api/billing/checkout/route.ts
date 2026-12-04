@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     const body = await req.json()
     const res = await fetch(`${API_URL}/api/billing/checkout`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: { "Content-Type": "application/json", cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       body: JSON.stringify(body),
     })
     const data = await res.json()

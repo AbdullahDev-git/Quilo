@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { formatMoney } from "@/lib/currency"
@@ -19,6 +20,25 @@ interface ApprovalItem {
   returnStatus: string
 }
 
+function lineItemsText(raw: unknown): string {
+  const items: unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+    ? (() => { try { return JSON.parse(raw) } catch { return [] } })()
+    : []
+  return items.map((i: any) => i?.title).filter(Boolean).join(", ") || "N/A"
+}
+
+function riskBadge(riskLevel: string) {
+  const level = riskLevel || "low"
+  const riskBg = level === "high"
+    ? "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]"
+    : level === "medium"
+    ? "bg-[#ffdbcc] text-[#7a3003] dark:bg-[#ffdbcc]/20 dark:text-[#ffdbcc]"
+    : "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
+  return { risk: level.charAt(0).toUpperCase() + level.slice(1), riskBg }
+}
+
 export default function ApprovalQueuePage() {
   const [items, setItems] = React.useState<ApprovalItem[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -26,48 +46,46 @@ export default function ApprovalQueuePage() {
 
   const fetchApprovals = async () => {
     try {
-      const res = await fetch(`/api/approvals?filter=${filter}`)
+      const res = await fetchWithCsrf(`/api/approvals?filter=${filter}`)
       if (res.ok) {
         const data = await res.json()
         const allItems: ApprovalItem[] = [
           ...(data.pending || []).map((o: any) => {
-            const riskLevel = o.riskLevel || "low"
-            const riskBg = riskLevel === "high"
-              ? "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]"
-              : riskLevel === "medium"
-              ? "bg-[#ffdbcc] text-[#7a3003] dark:bg-[#ffdbcc]/20 dark:text-[#ffdbcc]"
-              : "bg-[#62fae3] text-[#007165] dark:bg-[#62fae3]/20 dark:text-[#62fae3]"
+            const badge = riskBadge(o.riskLevel)
             return {
               id: o.id,
               orderId: o.orderNumber || o.orderId,
               customerName: o.customerName || o.customerEmail || "Unknown",
               customerEmail: o.customerEmail || "",
-              item: o.lineItems ? JSON.parse(o.lineItems).map((i: any) => i.title).join(", ") || "N/A" : "N/A",
+              item: lineItemsText(o.lineItems),
               amount: formatMoney(o.totalAmount, { currency: o.currency }),
               reason: o.returnReason || o.reason || "N/A",
-              risk: riskLevel.charAt(0).toUpperCase() + riskLevel.slice(1),
-              riskBg,
+              risk: badge.risk,
+              riskBg: badge.riskBg,
               riskReasons: o.riskReasons,
               status: "Pending",
               date: new Date(o.createdAt).toLocaleDateString(),
               returnStatus: o.returnStatus,
             }
           }),
-          ...(data.flagged || []).map((o: any) => ({
-            id: o.id,
-            orderId: o.orderNumber || o.orderId,
-            customerName: o.customerName || o.customerEmail || "Unknown",
-            customerEmail: o.customerEmail || "",
-            item: o.lineItems ? JSON.parse(o.lineItems).map((i: any) => i.title).join(", ") || "N/A" : "N/A",
-            amount: formatMoney(o.totalAmount, { currency: o.currency }),
-            reason: o.returnReason || o.reason || "Multiple returns from same IP",
-            risk: "High",
-            riskBg: "bg-[#ffdad6] text-[#93000a] dark:bg-[#ffdad6]/20 dark:text-[#ffdad6]",
-            riskReasons: o.riskReasons,
-            status: "Flagged",
-            date: new Date(o.createdAt).toLocaleDateString(),
-            returnStatus: o.returnStatus,
-          })),
+          ...(data.flagged || []).map((o: any) => {
+            const badge = riskBadge(o.riskLevel)
+            return {
+              id: o.id,
+              orderId: o.orderNumber || o.orderId,
+              customerName: o.customerName || o.customerEmail || "Unknown",
+              customerEmail: o.customerEmail || "",
+              item: lineItemsText(o.lineItems),
+              amount: formatMoney(o.totalAmount, { currency: o.currency }),
+              reason: o.returnReason || o.reason || "Multiple returns from same IP",
+              risk: badge.risk,
+              riskBg: badge.riskBg,
+              riskReasons: o.riskReasons,
+              status: "Flagged",
+              date: new Date(o.createdAt).toLocaleDateString(),
+              returnStatus: o.returnStatus,
+            }
+          }),
         ]
         setItems(allItems)
       }
@@ -83,12 +101,12 @@ export default function ApprovalQueuePage() {
   }, [filter])
 
   const approve = async (id: string) => {
-    const res = await fetch(`/api/approvals/${id}/approve`, { method: "POST" })
+    const res = await fetchWithCsrf(`/api/approvals/${id}/approve`, { method: "POST" })
     if (res.ok) fetchApprovals()
   }
 
   const reject = async (id: string) => {
-    const res = await fetch(`/api/approvals/${id}/reject`, { method: "POST" })
+    const res = await fetchWithCsrf(`/api/approvals/${id}/reject`, { method: "POST" })
     if (res.ok) fetchApprovals()
   }
 

@@ -285,7 +285,7 @@ router.get("/google/callback", async (req: Request, res: Response) => {
       }),
     })
 
-    const tokenData = await tokenRes.json()
+    const tokenData = (await tokenRes.json()) as { id_token?: string }
     if (!tokenData.id_token) {
       return res.status(401).json({ error: "Failed to get ID token" })
     }

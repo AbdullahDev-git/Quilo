@@ -63,7 +63,7 @@ router.post("/", validate(createWebhookSchema), async (req: AuthRequest, res: Re
 
 router.put("/:id", validate(updateWebhookSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     const { topic, endpoint, status } = req.body
 
     const [webhook] = await getDb()
@@ -101,14 +101,14 @@ router.put("/:id", validate(updateWebhookSchema), async (req: AuthRequest, res: 
     log.info({ webhookId: id }, "Webhook updated")
     return res.json(updated)
   } catch (error) {
-    log.error({ err: error, webhookId: req.params.id }, "Failed to update webhook")
+    log.error({ err: error, webhookId: req.params.id as string }, "Failed to update webhook")
     return res.status(500).json({ error: "Failed to update webhook" })
   }
 })
 
 router.delete("/:id", async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     const webhook = await getDb()
       .select()
@@ -135,7 +135,7 @@ router.delete("/:id", async (req: AuthRequest, res: Response) => {
     log.info({ webhookId: id }, "Webhook deleted")
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, webhookId: req.params.id }, "Failed to delete webhook")
+    log.error({ err: error, webhookId: req.params.id as string }, "Failed to delete webhook")
     return res.status(500).json({ error: "Failed to delete webhook" })
   }
 })

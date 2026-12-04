@@ -85,7 +85,7 @@ router.post("/connect", audit("store.connected"), validate(connectStoreSchema), 
 
 router.delete("/:id", audit("store.disconnected"), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params
+    const { id } = req.params as { id: string }
 
     const [store] = await getDb()
       .select()
@@ -102,7 +102,7 @@ router.delete("/:id", audit("store.disconnected"), async (req: AuthRequest, res:
     log.info({ storeId: id, userId: req.userId }, "Store disconnected")
     return res.json({ success: true })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.id }, "Failed to disconnect store")
+    log.error({ err: error, storeId: req.params.id as string }, "Failed to disconnect store")
     return res.status(500).json({ error: "Failed to disconnect store" })
   }
 })

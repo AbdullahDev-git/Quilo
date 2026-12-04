@@ -371,11 +371,16 @@ router.post("/verify-2fa", async (req: Request, res: Response) => {
  */
 router.post("/setup-2fa", async (req: Request, res: Response) => {
   try {
-    const { adminId } = req.body
-
-    if (!adminId) {
-      return res.status(400).json({ error: "Admin ID required" })
+    // Derive adminId from the authenticated superadmin session, not from body
+    const token = req.cookies?.superadmin_session || req.headers.authorization?.replace("Bearer ", "")
+    if (!token) {
+      return res.status(401).json({ error: "Authentication required" })
     }
+    const decoded = verifySuperadminToken(token)
+    if (!decoded) {
+      return res.status(401).json({ error: "Invalid session" })
+    }
+    const adminId = decoded.adminId
 
     const [admin] = await getDb().select().from(admins).where(eq(admins.id, adminId)).limit(1)
     if (!admin) {
@@ -417,10 +422,20 @@ router.post("/setup-2fa", async (req: Request, res: Response) => {
  */
 router.post("/confirm-2fa", async (req: Request, res: Response) => {
   try {
-    const { adminId, totpCode } = req.body
+    const { totpCode } = req.body
 
-    if (!adminId || !totpCode) {
-      return res.status(400).json({ error: "Admin ID and 2FA code required" })
+    const token = req.cookies?.superadmin_session || req.headers.authorization?.replace("Bearer ", "")
+    if (!token) {
+      return res.status(401).json({ error: "Authentication required" })
+    }
+    const decoded = verifySuperadminToken(token)
+    if (!decoded) {
+      return res.status(401).json({ error: "Invalid session" })
+    }
+    const adminId = decoded.adminId
+
+    if (!totpCode) {
+      return res.status(400).json({ error: "2FA code required" })
     }
 
     const [admin] = await getDb().select().from(admins).where(eq(admins.id, adminId)).limit(1)
@@ -582,7 +597,7 @@ router.delete("/sessions/:id", async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Invalid session" })
     }
 
-    const { id } = req.params
+    const { id } = req.params as { id: string }
     await getDb()
       .delete(adminSessions)
       .where(

@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { formatTimeAgo } from "@/lib/utils"
@@ -39,7 +40,7 @@ export default function ActivityPage() {
   const [showFilters, setShowFilters] = React.useState(false)
 
   React.useEffect(() => {
-    fetch("/api/activity")
+    fetchWithCsrf("/api/activity")
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to fetch activity")
         return res.json()

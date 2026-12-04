@@ -1,8 +1,8 @@
 import { Router, Response } from "express"
 import { getDb } from "../config/database"
-import { orders, rules, stores, auditLogs, webhooks } from "../models/schema"
+import { orders, rules, stores, auditLogs, webhooks, actionLogs } from "../models/schema"
 import { AuthRequest, authenticate } from "../middleware/auth"
-import { eq, desc, and, sql } from "drizzle-orm"
+import { eq, desc, and, inArray, sql } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
 import { config } from "../config"
 import { formatMoney } from "../config/currency"
@@ -29,9 +29,22 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const pendingApprovals = userOrders.filter(o => o.returnStatus === "pending" || o.returnStatus === "Pending").length
     const flaggedCount = userOrders.filter(o => o.isFraud === "true" || o.returnStatus === "flagged").length
 
-    const moneySaved = userOrders
-      .filter(o => o.returnStatus === "auto_approved" || o.status === "refunded")
-      .reduce((sum, o) => sum + parseFloat(o.totalAmount || "0"), 0)
+    // Money kept out of cash refunds: successful exchange / store-credit actions
+    const nonCashActions = await getDb()
+      .select()
+      .from(actionLogs)
+      .where(
+        and(
+          eq(actionLogs.userId, userId),
+          inArray(actionLogs.actionType, ["Offer exchange", "Create discount"]),
+        )
+      )
+    const moneySaved = nonCashActions
+      .filter(a => a.status === "success")
+      .reduce((sum, a) => {
+        const vd = a.verificationData as { amount?: number } | null
+        return sum + Number(vd?.amount || 0)
+      }, 0)
 
     const hoursSaved = refundsProcessed * (config.dashboard.minutesSavedPerRefund / 60)
 

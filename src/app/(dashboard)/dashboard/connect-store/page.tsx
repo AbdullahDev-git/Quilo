@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -59,7 +60,7 @@ export default function ConnectStorePage() {
       if (!domain.includes(".myshopify.com")) {
         domain = `${domain}.myshopify.com`
       }
-      const res = await fetch(`/api/auth/shopify?shop=${encodeURIComponent(domain)}`)
+      const res = await fetchWithCsrf(`/api/auth/shopify?shop=${encodeURIComponent(domain)}`)
       if (!res.ok) {
         const data = await res.json()
         throw new Error(data.error || "Failed to initiate Shopify connection")
@@ -81,7 +82,7 @@ export default function ConnectStorePage() {
     setConnecting(true)
     setError("")
     try {
-      const res = await fetch(`/api/woocommerce/auth-url?storeUrl=${encodeURIComponent(storeUrl)}`)
+      const res = await fetchWithCsrf(`/api/woocommerce/auth-url?storeUrl=${encodeURIComponent(storeUrl)}`)
       if (!res.ok) {
         const data = await res.json()
         throw new Error(data.error || "Failed to initiate WooCommerce connection")
@@ -103,7 +104,7 @@ export default function ConnectStorePage() {
     setConnecting(true)
     setError("")
     try {
-      const res = await fetch("/api/woocommerce/connect", {
+      const res = await fetchWithCsrf("/api/woocommerce/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ storeUrl, consumerKey, consumerSecret }),
@@ -130,7 +131,7 @@ export default function ConnectStorePage() {
     setConnecting(true)
     setError("")
     try {
-      const res = await fetch("/api/stores", {
+      const res = await fetchWithCsrf("/api/stores", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -248,7 +248,7 @@ async function handleOrderLookup(
   }
 
   const db = getDb()
-  let order = null
+  let order: any = null
 
   if (entities.orderNumber) {
     const [found] = await db
@@ -549,7 +549,7 @@ async function lookupOrderForReturn(
     .limit(1)
 
   // Try Shopify directly if not in DB
-  let shopifyOrder = null
+  let shopifyOrder: any = null
   if (!dbOrder && storeRecord?.accessToken && storeRecord?.domain && storeContext?.platform !== "woocommerce") {
     try {
       const shopify = new ShopifyService(storeRecord.domain, storeRecord.accessToken)

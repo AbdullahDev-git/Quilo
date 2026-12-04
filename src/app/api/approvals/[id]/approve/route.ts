@@ -8,7 +8,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const cookie = req.headers.get("cookie") || ""
     const res = await fetch(`${API_URL}/api/approvals/${id}/approve`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: { "Content-Type": "application/json", cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       body: JSON.stringify({}),
     })
     const data = await res.json()

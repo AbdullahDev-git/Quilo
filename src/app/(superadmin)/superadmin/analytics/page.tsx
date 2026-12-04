@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -39,7 +40,7 @@ export default function AnalyticsPage() {
   async function fetchAnalytics() {
     setLoading(true)
     try {
-      const res = await fetch(`/api/superadmin/analytics?days=${days}`, { credentials: "include" })
+      const res = await fetchWithSuperadminCsrf(`/api/superadmin/analytics?days=${days}`, { credentials: "include" })
       if (res.status === 401) {
         router.push("/superadmin/login")
         return

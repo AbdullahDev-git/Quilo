@@ -114,7 +114,7 @@ router.post("/suggest-rules", async (req: AuthRequest, res: Response) => {
         return acc
       }, {} as Record<string, number>)
 
-    const topReturnReasons = Object.entries(returnReasons)
+    const topReturnReasons = Object.entries(returnReasons as Record<string, number>)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([reason]) => reason)

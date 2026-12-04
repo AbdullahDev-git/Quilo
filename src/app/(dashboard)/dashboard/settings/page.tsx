@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useTheme } from "@/components/theme-provider"
@@ -42,16 +43,19 @@ interface Subscription {
   currentPeriodEnd?: string
 }
 
+const PLAN_DISPLAY: Record<string, { label: string; price: string }> = {
+  free: { label: "Free", price: "$0" },
+  starter: { label: "Starter", price: "$29" },
+  pro: { label: "Pro", price: "$79" },
+  enterprise: { label: "Enterprise", price: "$199" },
+}
+
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme()
   const [tab, setTab] = React.useState("Profile")
   const [emailNotif, setEmailNotif] = React.useState(true)
   const [errorReports, setErrorReports] = React.useState(true)
-  const [integrations, setIntegrations] = React.useState<Integration[]>([
-    { id: "1", name: "Shopify", type: "shopify", connected: true, config: null },
-    { id: "2", name: "Stripe", type: "stripe", connected: false, config: null },
-    { id: "3", name: "Slack", type: "slack", connected: false, config: null },
-  ])
+  const [integrations, setIntegrations] = React.useState<Integration[]>([])
   const [spendCaps, setSpendCaps] = React.useState<SpendCap[]>([])
   const [teamMembers, setTeamMembers] = React.useState<TeamMember[]>([])
   const [subscription, setSubscription] = React.useState<Subscription | null>(null)
@@ -65,10 +69,14 @@ export default function SettingsPage() {
   const fetchIntegrations = async () => {
     setLoading(prev => ({ ...prev, integrations: true }))
     try {
-      const res = await fetch("/api/integrations")
+      const res = await fetchWithCsrf("/api/integrations")
       if (res.ok) {
         const data = await res.json()
-        setIntegrations(data)
+        // API rows carry `status: "connected" | "disconnected"` — map to the UI's `connected` flag
+        setIntegrations((Array.isArray(data) ? data : []).map((r: Record<string, any>) => ({
+          id: r.id, name: r.name, type: r.type,
+          connected: r.status === "connected", config: r.config ?? null,
+        })))
       }
     } catch (err) {
       console.error("Failed to fetch integrations:", err)
@@ -80,7 +88,7 @@ export default function SettingsPage() {
   const fetchSpendCaps = async () => {
     setLoading(prev => ({ ...prev, spendCaps: true }))
     try {
-      const res = await fetch("/api/spend-caps")
+      const res = await fetchWithCsrf("/api/spend-caps")
       if (res.ok) {
         const data = await res.json()
         setSpendCaps(data)
@@ -95,7 +103,7 @@ export default function SettingsPage() {
   const fetchTeamMembers = async () => {
     setLoading(prev => ({ ...prev, teamMembers: true }))
     try {
-      const res = await fetch("/api/team-members")
+      const res = await fetchWithCsrf("/api/team-members")
       if (res.ok) {
         const data = await res.json()
         setTeamMembers(data)
@@ -109,7 +117,7 @@ export default function SettingsPage() {
 
   const fetchSubscription = async () => {
     try {
-      const res = await fetch("/api/billing/subscription")
+      const res = await fetchWithCsrf("/api/billing/subscription")
       if (res.ok) {
         setSubscription(await res.json())
       }
@@ -120,7 +128,7 @@ export default function SettingsPage() {
 
   const fetchProfile = async () => {
     try {
-      const res = await fetch("/api/users/me")
+      const res = await fetchWithCsrf("/api/users/me")
       if (res.ok) {
         const data = await res.json()
         setProfile({ name: data.user?.name || "", email: data.user?.email || "", phone: data.user?.phone || "", timezone: data.user?.timezone || "" })
@@ -142,7 +150,7 @@ export default function SettingsPage() {
     setIntegrations(prev => prev.map(i => i.type === type ? { ...i, connected: true } : i))
     toast(`${type.charAt(0).toUpperCase() + type.slice(1)} connected successfully`, "success")
     try {
-      await fetch(`/api/integrations/${type}/connect`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: {} }) })
+      await fetchWithCsrf(`/api/integrations/${type}/connect`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: {} }) })
     } catch {}
   }
 
@@ -150,14 +158,14 @@ export default function SettingsPage() {
     setIntegrations(prev => prev.map(i => i.type === type ? { ...i, connected: false } : i))
     toast(`${type.charAt(0).toUpperCase() + type.slice(1)} disconnected`, "info")
     try {
-      await fetch(`/api/integrations/${type}`, { method: "DELETE" })
+      await fetchWithCsrf(`/api/integrations/${type}`, { method: "DELETE" })
     } catch {}
   }
 
   const handleSpendCapUpdate = async (storeId: string, limit: number) => {
     setSaving(prev => ({ ...prev, [storeId]: true }))
     try {
-      const res = await fetch(`/api/spend-caps/${storeId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit }) })
+      const res = await fetchWithCsrf(`/api/spend-caps/${storeId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit }) })
       if (res.ok) fetchSpendCaps()
     } catch (err) {
       console.error("Failed to update spend cap:", err)
@@ -174,7 +182,7 @@ export default function SettingsPage() {
     setSaving(prev => ({ ...prev, invite: true }))
     setInviteMsg(null)
     try {
-      const res = await fetch("/api/team-members", {
+      const res = await fetchWithCsrf("/api/team-members", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
@@ -203,7 +211,7 @@ export default function SettingsPage() {
   const handleUpdateMemberRole = async (id: string, role: string) => {
     setSaving(prev => ({ ...prev, [id]: true }))
     try {
-      const res = await fetch(`/api/team-members/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) })
+      const res = await fetchWithCsrf(`/api/team-members/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) })
       if (res.ok) fetchTeamMembers()
     } catch (err) {
       console.error("Failed to update member:", err)
@@ -216,7 +224,7 @@ export default function SettingsPage() {
     if (!confirm("Remove this team member?")) return
     setSaving(prev => ({ ...prev, [id]: true }))
     try {
-      const res = await fetch(`/api/team-members/${id}`, { method: "DELETE" })
+      const res = await fetchWithCsrf(`/api/team-members/${id}`, { method: "DELETE" })
       if (res.ok) fetchTeamMembers()
     } catch (err) {
       console.error("Failed to remove member:", err)
@@ -228,7 +236,7 @@ export default function SettingsPage() {
   const handleUpgradePlan = async (variantId: number) => {
     setSaving(prev => ({ ...prev, upgrade: true }))
     try {
-      const res = await fetch("/api/billing/checkout", {
+      const res = await fetchWithCsrf("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ variantId }),
@@ -256,7 +264,7 @@ export default function SettingsPage() {
     if (!confirm("Cancel your subscription? You'll lose access at the end of the billing period.")) return
     setSaving(prev => ({ ...prev, cancel: true }))
     try {
-      const res = await fetch("/api/billing/cancel", {
+      const res = await fetchWithCsrf("/api/billing/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscriptionId: subscription.lemonSqueezyId }),
@@ -285,7 +293,7 @@ export default function SettingsPage() {
     toast("Profile saved successfully", "success")
     setTimeout(() => setSaving(prev => ({ ...prev, profile: false })), 500)
     try {
-      await fetch("/api/users/me", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profile) })
+      await fetchWithCsrf("/api/users/me", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profile) })
     } catch {}
   }
 
@@ -354,6 +362,8 @@ export default function SettingsPage() {
                   <option value="America/Los_Angeles">Pacific Time (UTC-8)</option>
                   <option value="Europe/London">London (UTC+0)</option>
                   <option value="Europe/Paris">Paris (UTC+1)</option>
+                  <option value="Asia/Dubai">Dubai (UTC+4)</option>
+                  <option value="Asia/Karachi">Karachi (PKT, UTC+5)</option>
                   <option value="Asia/Tokyo">Tokyo (UTC+9)</option>
                 </select>
               </div>
@@ -407,9 +417,25 @@ export default function SettingsPage() {
         {/* Integrations */}
         {tab === "Integrations" && (
           <div className="grid gap-4">
-            {integrations.length === 0 && loading.integrations ? (
+            {loading.integrations ? (
               <div className="flex items-center justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+              </div>
+            ) : integrations.length === 0 ? (
+              <div className="bg-card rounded-xl border border-border shadow-sm p-10 text-center">
+                <div className="w-14 h-14 mx-auto rounded-full bg-primary-fixed flex items-center justify-center mb-4">
+                  <span className="material-symbols-outlined text-primary text-[28px]">plumbing</span>
+                </div>
+                <p className="font-semibold text-foreground">No integrations yet</p>
+                <p className="text-body-sm text-muted-foreground mt-1 mb-5 max-w-sm mx-auto">
+                  Connect Slack, ShipStation and more to route return alerts and labels into your existing workflow.
+                </p>
+                <button
+                  onClick={fetchIntegrations}
+                  className="h-10 px-5 rounded-full bg-primary text-primary-foreground text-body-sm font-bold hover:bg-primary/90"
+                >
+                  Refresh
+                </button>
               </div>
             ) : (
               integrations.map(int => (
@@ -503,32 +529,42 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h3 className="font-semibold text-foreground">Billing & Plan</h3>
-                <p className="text-body-sm text-muted-foreground">You are on the Pro plan — $79/mo.</p>
+                {(() => {
+                  const display = PLAN_DISPLAY[subscription?.plan || "free"] || PLAN_DISPLAY.free
+                  return <p className="text-body-sm text-muted-foreground">You are on the {display.label} plan — {display.price}/mo.</p>
+                })()}
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-3 mb-6">
-              {[{ plan: "Starter", price: "$29", users: "2 users", feature: "500 returns/mo", label: "", current: false, variantId: 1 }, { plan: "Pro", price: "$79", users: "10 users", feature: "Unlimited returns", label: "Current", current: true, variantId: 2 }, { plan: "Enterprise", price: "$199", users: "Unlimited", feature: "Custom rules", label: "", current: false, variantId: 3 }].map(p => (
-                <div key={p.plan} className={`border rounded-xl p-4 text-center ${p.current ? "border-[#1f108e] dark:border-[#818cf8] bg-primary-fixed/30" : "border-border"}`}>
+              {[{ plan: "Starter", price: "$29", users: "2 users", feature: "500 returns/mo", variantId: 1 }, { plan: "Pro", price: "$79", users: "10 users", feature: "Unlimited returns", variantId: 2 }, { plan: "Enterprise", price: "$199", users: "Unlimited", feature: "Custom rules", variantId: 3 }].map(p => {
+                const current = subscription?.plan === p.plan.toLowerCase()
+                return (
+                <div key={p.plan} className={`border rounded-xl p-4 text-center ${current ? "border-[#1f108e] dark:border-[#818cf8] bg-primary-fixed/30" : "border-border"}`}>
                   <p className="font-semibold text-foreground">{p.plan}</p>
                   <p className="text-[28px] font-bold text-primary">{p.price}<span className="text-body-md text-muted-foreground">/mo</span></p>
                   <p className="text-body-sm text-muted-foreground">{p.users}</p>
                   <p className="text-body-sm text-muted-foreground mb-3">{p.feature}</p>
-                  {p.current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button onClick={() => handleUpgradePlan(p.variantId)} disabled={saving.upgrade} className="text-body-sm font-medium text-primary disabled:opacity-50">{saving.upgrade ? "Upgrading..." : "Upgrade"}</button>}
+                  {current ? <span className="inline-block px-3 py-1 text-[11px] font-bold bg-primary text-primary-foreground rounded-full">Current</span> : <button onClick={() => handleUpgradePlan(p.variantId)} disabled={saving.upgrade} className="text-body-sm font-medium text-primary disabled:opacity-50">{saving.upgrade ? "Upgrading..." : "Upgrade"}</button>}
                 </div>
-              ))}
+                )
+              })}
             </div>
             <div className="border-t border-border/50 pt-4">
               <p className="font-medium text-foreground mb-2">Payment Method</p>
               <div className="flex items-center justify-between bg-surface-container-low rounded-lg px-4 py-3">
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-primary">credit_card</span>
-                  <span className="text-body-md">Visa ending in 4242</span>
+                  <span className="text-body-md">Billing is managed securely by Lemon Squeezy</span>
                 </div>
-                <button onClick={handleChangePayment} className="text-body-sm font-medium text-primary">Change</button>
+                <button onClick={handleChangePayment} className="text-body-sm font-medium text-primary">Manage</button>
               </div>
             </div>
             <div className="mt-4 flex items-center justify-between text-body-sm text-muted-foreground">
-              <span>Next billing date: Aug 18, 2026</span>
+              <span>
+                {subscription?.currentPeriodEnd
+                  ? `Next billing date: ${new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+                  : "No active subscription"}
+              </span>
               <button onClick={handleCancelSubscription} disabled={saving.cancel} className="font-medium text-destructive disabled:opacity-50">{saving.cancel ? "Cancelling..." : "Cancel Subscription"}</button>
             </div>
           </div>

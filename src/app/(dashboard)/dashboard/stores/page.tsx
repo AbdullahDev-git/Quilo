@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -27,7 +28,7 @@ export default function StoresPage() {
 
   const fetchStores = async () => {
     try {
-      const res = await fetch("/api/stores")
+      const res = await fetchWithCsrf("/api/stores")
       if (res.ok) {
         const data = await res.json()
         setStores(data)
@@ -51,7 +52,7 @@ export default function StoresPage() {
     setConnecting(true)
     setError("")
     try {
-      const res = await fetch("/api/stores", {
+      const res = await fetchWithCsrf("/api/stores", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -78,7 +79,7 @@ export default function StoresPage() {
   const handleDisconnect = async (id: string) => {
     if (!confirm("Are you sure you want to disconnect this store?")) return
     try {
-      const res = await fetch(`/api/stores/${id}`, { method: "DELETE" })
+      const res = await fetchWithCsrf(`/api/stores/${id}`, { method: "DELETE" })
       if (res.ok) fetchStores()
     } catch (err) {
       console.error("Failed to disconnect store:", err)

@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { toast } from "@/components/toast"
@@ -50,12 +51,12 @@ const templates: Template[] = [
   },
   {
     name: "High-Value Template",
-    desc: `Flag orders over ${formatMoney(15000)} for manual review before refund`,
+    desc: `Flag orders over ${formatMoney(5000)} for manual review before refund`,
     icon: "workspace_premium",
     iconBg: "bg-[#ffdbcc] dark:bg-[#ffdbcc]/20",
     iconColor: "text-[#752c00] dark:text-[#ffdbcc]",
     preset: {
-      conditions: [{ field: "amount", operator: "greater_than", value: "15000" }, { field: "customer_tier", operator: "equals", value: "standard" }],
+      conditions: [{ field: "amount", operator: "greater_than", value: "5000" }, { field: "customer_tier", operator: "equals", value: "standard" }],
       actions: [{ type: "Flag for manual review", config: {} }],
     },
   },
@@ -123,7 +124,7 @@ export default function RulesPage() {
   const [deleteConfirm, setDeleteConfirm] = React.useState<Rule | null>(null)
 
   React.useEffect(() => {
-    fetch("/api/rules")
+    fetchWithCsrf("/api/rules")
       .then((r) => r.json())
       .then((data) => {
         setRules(Array.isArray(data) ? data : [])
@@ -133,7 +134,7 @@ export default function RulesPage() {
   }, [])
 
   const saveRule = async (id: string, updates: Partial<Rule>) => {
-    const res = await fetch(`/api/rules/${id}`, {
+    const res = await fetchWithCsrf(`/api/rules/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -148,7 +149,7 @@ export default function RulesPage() {
     setRules((prev) => prev.filter((r) => r.id !== id))
     toast("Rule deleted", "info")
     setDeleteConfirm(null)
-    try { await fetch(`/api/rules/${id}`, { method: "DELETE" }) } catch {}
+    try { await fetchWithCsrf(`/api/rules/${id}`, { method: "DELETE" }) } catch {}
   }
 
   const openEdit = (rule: Rule) => {
@@ -163,7 +164,7 @@ export default function RulesPage() {
 
   const saveEdit = async () => {
     if (!editingRule) return
-    const res = await fetch(`/api/rules/${editingRule.id}`, {
+    const res = await fetchWithCsrf(`/api/rules/${editingRule.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -243,7 +244,7 @@ export default function RulesPage() {
     toast("Rule created successfully", "success")
     setCreating(false)
     try {
-      const res = await fetch("/api/rules", {
+      const res = await fetchWithCsrf("/api/rules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -279,7 +280,7 @@ export default function RulesPage() {
     toast(`${t.name} created successfully`, "success")
     setCreating(false)
     try {
-      const res = await fetch("/api/rules", {
+      const res = await fetchWithCsrf("/api/rules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -301,7 +302,7 @@ export default function RulesPage() {
     if (!aiPrompt.trim()) return
     setAiLoading(true)
     try {
-      const res = await fetch("/api/ai/generate-rule", {
+      const res = await fetchWithCsrf("/api/ai/generate-rule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: aiPrompt }),

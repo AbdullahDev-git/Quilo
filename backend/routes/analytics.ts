@@ -105,10 +105,16 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const refundRate = (refundCount / totalReturnUnits) * 100
     const flaggedRate = (flaggedCount / totalReturnUnits) * 100
 
-    // Net retention value: money kept via exchanges + store credits (not refunds)
-    const netRetentionValue = currentOrders
-      .filter((o) => o.returnStatus === "auto_approved" && o.status !== "refunded")
-      .reduce((sum, o) => sum + parseFloat(o.totalAmount || "0"), 0)
+    // Net retention value: money kept via exchanges + store credits (not refunds).
+    // Uses the same action-log amounts as the dashboard "money saved" figure;
+    // falls back to an order-level heuristic when there are no action logs.
+    const netRetentionValue = useActionLogs
+      ? [...exchangeActions, ...storeCreditActions]
+          .filter((a) => a.status === "success")
+          .reduce((sum, a) => sum + Number((a.verificationData as { amount?: number } | null)?.amount || 0), 0)
+      : currentOrders
+          .filter((o) => o.returnStatus === "auto_approved" && o.status !== "refunded")
+          .reduce((sum, o) => sum + parseFloat(o.totalAmount || "0"), 0)
 
     // --- Profit recovery time-series ---
     // Group orders by day/week within current period.

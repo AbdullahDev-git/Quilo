@@ -9,7 +9,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const body = await req.json()
     const res = await fetch(`${API_URL}/api/team-members/${id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: { "Content-Type": "application/json", cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" },
       body: JSON.stringify(body),
     })
     const data = await res.json()
@@ -24,7 +24,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   try {
     const cookie = req.headers.get("cookie") || ""
     const { id } = await params
-    const res = await fetch(`${API_URL}/api/team-members/${id}`, { method: "DELETE", headers: { cookie } })
+    const res = await fetch(`${API_URL}/api/team-members/${id}`, { method: "DELETE", headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" } })
     if (!res.ok) {
       const data = await res.json()
       return NextResponse.json(data, { status: res.status })

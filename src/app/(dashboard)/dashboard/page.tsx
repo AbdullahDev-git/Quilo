@@ -53,7 +53,7 @@ export default function DashboardPage() {
   const router = useRouter()
 
   const fetchDashboard = React.useCallback(() => {
-    return fetch("/api/dashboard")
+    return fetchWithCsrf("/api/dashboard")
       .then(async (res) => {
         if (!res.ok) {
           const err = await res.json().catch(() => ({ error: "Failed to fetch" }))

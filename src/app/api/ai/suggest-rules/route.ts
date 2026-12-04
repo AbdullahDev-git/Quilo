@@ -11,6 +11,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "application/json",
         Cookie: cookies,
+        "x-csrf-token": req.headers.get("x-csrf-token") || "",
       },
     })
 

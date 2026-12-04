@@ -6,7 +6,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   try {
     const { id } = await params
     const cookie = req.headers.get("cookie") || ""
-    const res = await fetch(`${API_URL}/api/stores/${id}`, { method: "DELETE", headers: { cookie } })
+    const res = await fetch(`${API_URL}/api/stores/${id}`, { method: "DELETE", headers: { cookie, "x-csrf-token": req.headers.get("x-csrf-token") || "" } })
     if (!res.ok) {
       const data = await res.json()
       return NextResponse.json(data, { status: res.status })

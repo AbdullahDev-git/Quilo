@@ -6,6 +6,7 @@ import { eq, and } from "drizzle-orm"
 import { RulesEngine } from "../services/rules-engine"
 import { AuthRequest } from "../middleware/auth"
 import { verifyWebhook } from "../plugins/shopify"
+import { APP_CURRENCY } from "../config/currency"
 import { createContextLogger } from "../config/logger"
 
 const log = createContextLogger({ module: "shopify-webhook" })
@@ -162,7 +163,7 @@ export async function handleShopifyWebhook(req: Request, res: Response) {
 
 export async function syncOrders(req: Request, res: Response) {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const userId = (req as AuthRequest).userId
 
     const db = getDb()
@@ -207,7 +208,7 @@ export async function syncOrders(req: Request, res: Response) {
             ? `${shopifyOrder.customer.first_name} ${shopifyOrder.customer.last_name}`.trim()
             : "",
           totalAmount: shopifyOrder.total_price || "0",
-          currency: shopifyOrder.currency || "USD",
+          currency: shopifyOrder.currency || APP_CURRENCY,
           status: shopifyOrder.financial_status || "pending",
           financialStatus: shopifyOrder.financial_status,
           fulfillmentStatus: shopifyOrder.fulfillment_status,
@@ -232,7 +233,7 @@ export async function syncOrders(req: Request, res: Response) {
     log.info({ storeId, userId, synced: syncedCount }, "Orders synced")
     return res.json({ synced: syncedCount })
   } catch (error) {
-    log.error({ err: error, storeId }, "Order sync failed")
+    log.error({ err: error }, "Order sync failed")
     return res.status(500).json({ error: "Order sync failed" })
   }
 }

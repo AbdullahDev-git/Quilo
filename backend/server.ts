@@ -50,7 +50,29 @@ import demoRoutes from "./routes/demo"
 
 const app = express()
 
-app.use(helmet())
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "https://fonts.googleapis.com"],
+        imgSrc: ["'self'", "data:", "https://cdn.shopify.com", "https://*.myshopify.com"],
+        connectSrc: [
+          "'self'",
+          config.frontendUrl || "http://localhost:3000",
+          process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api",
+        ],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    crossOriginEmbedderPolicy: false,
+  })
+)
 app.use(cors({
   origin: config.frontendUrl,
   credentials: true,
@@ -228,6 +250,14 @@ function validateRequiredEnv() {
 }
 
 async function start() {
+  if (process.env.SENTRY_DSN) {
+    try {
+      const Sentry = await import("@sentry/node")
+      Sentry.init({ dsn: process.env.SENTRY_DSN, tracesSampleRate: 0.1 })
+    } catch {
+      // Sentry optional
+    }
+  }
   validateRequiredEnv()
 
   await initDatabase()

@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -22,7 +23,7 @@ function SuperadminLoginPageContent() {
     setLoading(true)
 
     try {
-      const res = await fetch("/api/superadmin/auth/login", {
+      const res = await fetchWithSuperadminCsrf("/api/superadmin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -56,7 +57,7 @@ function SuperadminLoginPageContent() {
     setLoading(true)
 
     try {
-      const res = await fetch("/api/superadmin/auth/verify-2fa", {
+      const res = await fetchWithSuperadminCsrf("/api/superadmin/auth/verify-2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tempToken, totpCode }),

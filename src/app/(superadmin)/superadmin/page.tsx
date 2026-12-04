@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -43,7 +44,7 @@ export default function SuperadminOverviewPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/superadmin/dashboard", {
+      const res = await fetchWithSuperadminCsrf("/api/superadmin/dashboard", {
         credentials: "include",
       })
       if (res.status === 401) {

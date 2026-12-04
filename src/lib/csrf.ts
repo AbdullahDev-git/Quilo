@@ -2,41 +2,50 @@
 
 import * as React from "react"
 
-let csrfToken: string | null = null
-let csrfPromise: Promise<string | null> | null = null
+export type CsrfScope = "user" | "superadmin"
 
-export async function fetchCsrfToken(): Promise<string | null> {
-  if (csrfToken) return csrfToken
-  if (csrfPromise) return csrfPromise
+const TOKEN_URLS: Record<CsrfScope, string> = {
+  user: "/api/csrf/csrf-token",
+  superadmin: "/api/superadmin/csrf/csrf-token",
+}
 
-  csrfPromise = (async () => {
+const csrfTokens: Record<CsrfScope, string | null> = { user: null, superadmin: null }
+const csrfPromises: Record<CsrfScope, Promise<string | null> | null> = { user: null, superadmin: null }
+
+export async function fetchCsrfToken(scope: CsrfScope = "user"): Promise<string | null> {
+  if (csrfTokens[scope]) return csrfTokens[scope]
+  if (csrfPromises[scope]) return csrfPromises[scope]
+
+  csrfPromises[scope] = (async () => {
     try {
-      const res = await fetch("/api/csrf/csrf-token", { credentials: "include" })
+      const res = await fetch(TOKEN_URLS[scope], { credentials: "include" })
       if (res.ok) {
         const data = await res.json()
-        csrfToken = data.csrfToken
-        return csrfToken
+        csrfTokens[scope] = data.csrfToken ?? null
+        return csrfTokens[scope]
       }
     } catch {
       // Ignore errors, return null
+    } finally {
+      csrfPromises[scope] = null
     }
     return null
   })()
 
-  return csrfPromise
+  return csrfPromises[scope]
 }
 
-export function getCsrfToken(): string | null {
-  return csrfToken
+export function getCsrfToken(scope: CsrfScope = "user"): string | null {
+  return csrfTokens[scope]
 }
 
-export function clearCsrfToken(): void {
-  csrfToken = null
-  csrfPromise = null
+export function clearCsrfToken(scope: CsrfScope = "user"): void {
+  csrfTokens[scope] = null
+  csrfPromises[scope] = null
 }
 
-export function withCsrfToken(headers: HeadersInit = {}): HeadersInit {
-  const token = getCsrfToken()
+export function withCsrfToken(headers: HeadersInit = {}, scope: CsrfScope = "user"): HeadersInit {
+  const token = getCsrfToken(scope)
   if (!token) return headers
 
   const h = new Headers(headers)
@@ -44,16 +53,16 @@ export function withCsrfToken(headers: HeadersInit = {}): HeadersInit {
   return h
 }
 
-export function useCsrfToken() {
+export function useCsrfToken(scope: CsrfScope = "user") {
   const [token, setToken] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(true)
 
   React.useEffect(() => {
-    fetchCsrfToken().then((t) => {
+    fetchCsrfToken(scope).then((t) => {
       setToken(t)
       setLoading(false)
     })
-  }, [])
+  }, [scope])
 
-  return { token, loading, refresh: fetchCsrfToken }
+  return { token, loading, refresh: () => fetchCsrfToken(scope) }
 }

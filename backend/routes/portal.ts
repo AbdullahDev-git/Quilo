@@ -12,7 +12,7 @@ const router = Router()
 // Public: get store info for the return portal page
 router.get("/:storeId", async (req: any, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
 
     const [store] = await getDb()
       .select({ id: stores.id, name: stores.name, platform: stores.platform, status: stores.status })
@@ -33,7 +33,7 @@ router.get("/:storeId", async (req: any, res: Response) => {
       returnPolicySummary: context?.returnPolicySummary || "Returns accepted within 30 days of delivery.",
     })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Failed to load portal store info")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Failed to load portal store info")
     return res.status(500).json({ error: "Failed to load store information" })
   }
 })
@@ -41,7 +41,7 @@ router.get("/:storeId", async (req: any, res: Response) => {
 // Public: submit a return/exchange request via the portal
 router.post("/:storeId/submit", async (req: any, res: Response) => {
   try {
-    const { storeId } = req.params
+    const { storeId } = req.params as { storeId: string }
     const { orderNumber, email, itemName, reason, requestType } = req.body
 
     if (!storeId || !orderNumber || !email || !reason) {
@@ -105,7 +105,7 @@ router.post("/:storeId/submit", async (req: any, res: Response) => {
       emailSent: result.details?.emailSent ?? null,
     })
   } catch (error) {
-    log.error({ err: error, storeId: req.params.storeId }, "Portal return submission failed")
+    log.error({ err: error, storeId: req.params.storeId as string }, "Portal return submission failed")
     return res.status(500).json({ error: "Failed to submit return request" })
   }
 })

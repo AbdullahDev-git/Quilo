@@ -57,7 +57,7 @@ router.get("/category/:category", authenticateSuperadmin, async (req: Request, r
   try {
     const db = getDb()
     const configs = await db.select().from(platformConfig)
-      .where(eq(platformConfig.category, req.params.category))
+      .where(eq(platformConfig.category, req.params.category as string))
       .orderBy(platformConfig.label)
 
     return res.json({ configs })

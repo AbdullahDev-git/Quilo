@@ -1,4 +1,5 @@
 "use client"
+import { fetchWithSuperadminCsrf } from "@/lib/api"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
@@ -64,6 +65,7 @@ export default function SupportPage() {
   const [announcements, setAnnouncements] = React.useState<Announcement[]>([])
   const [features, setFeatures] = React.useState<Feature[]>([])
   const [loading, setLoading] = React.useState(true)
+  const [fetchError, setFetchError] = React.useState<string | null>(null)
   const [respondingTicket, setRespondingTicket] = React.useState<Ticket | null>(null)
   const [responseText, setResponseText] = React.useState("")
 
@@ -79,32 +81,33 @@ export default function SupportPage() {
 
   async function fetchAll() {
     setLoading(true)
+    setFetchError(null)
     try {
       const timeout = AbortSignal.timeout(10000)
+      const urls = {
+        tickets: "/api/superadmin/support/tickets",
+        announcements: "/api/superadmin/support/announcements",
+        features: "/api/superadmin/support/features",
+      } as const
+      const res = await fetchWithSuperadminCsrf(urls[tab], { credentials: "include", signal: timeout })
+      if (res.status === 401) { router.push("/superadmin/login"); return }
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`)
       if (tab === "tickets") {
-        const res = await fetch("/api/superadmin/support/tickets", { credentials: "include", signal: timeout })
-        if (res.status === 401) { router.push("/superadmin/login"); return }
-        const data = await res.json()
         setTickets(data.tickets || [])
         setTicketStats({ total: data.total || 0, openCount: data.openCount || 0, pendingCount: data.pendingCount || 0 })
       } else if (tab === "announcements") {
-        const res = await fetch("/api/superadmin/support/announcements", { credentials: "include", signal: timeout })
-        if (res.status === 401) { router.push("/superadmin/login"); return }
-        const data = await res.json()
         setAnnouncements(data.announcements || [])
       } else {
-        const res = await fetch("/api/superadmin/support/features", { credentials: "include", signal: timeout })
-        if (res.status === 401) { router.push("/superadmin/login"); return }
-        const data = await res.json()
         setFeatures(data.features || [])
       }
-    } catch {
-      setTickets((t) => (tab === "tickets" ? [] : t))
+    } catch (err) {
+      setFetchError(err instanceof Error ? err.message : "Could not load support data")
     } finally { setLoading(false) }
   }
 
   async function createAnnouncement() {
-    await fetch("/api/superadmin/support/announcements", {
+    await fetchWithSuperadminCsrf("/api/superadmin/support/announcements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -117,7 +120,7 @@ export default function SupportPage() {
 
   async function toggleAnnouncementStatus(id: string, current: string) {
     const newStatus = current === "published" ? "archived" : "published"
-    await fetch(`/api/superadmin/support/announcements/${id}`, {
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/announcements/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -127,13 +130,13 @@ export default function SupportPage() {
   }
 
   async function deleteAnnouncement(id: string) {
-    await fetch(`/api/superadmin/support/announcements/${id}`, { method: "DELETE", credentials: "include" })
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/announcements/${id}`, { method: "DELETE", credentials: "include" })
     fetchAll()
   }
 
   async function respondToTicket() {
     if (!respondingTicket || !responseText.trim()) return
-    await fetch(`/api/superadmin/support/tickets/${respondingTicket.id}/respond`, {
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/tickets/${respondingTicket.id}/respond`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -145,12 +148,12 @@ export default function SupportPage() {
   }
 
   async function closeTicket(id: string) {
-    await fetch(`/api/superadmin/support/tickets/${id}/close`, { method: "PUT", credentials: "include" })
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/tickets/${id}/close`, { method: "PUT", credentials: "include" })
     fetchAll()
   }
 
   async function createFeature() {
-    await fetch("/api/superadmin/support/features", {
+    await fetchWithSuperadminCsrf("/api/superadmin/support/features", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -162,7 +165,7 @@ export default function SupportPage() {
   }
 
   async function toggleFeature(id: string, current: string) {
-    await fetch(`/api/superadmin/support/features/${id}`, {
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/features/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -172,7 +175,7 @@ export default function SupportPage() {
   }
 
   async function deleteFeature(id: string) {
-    await fetch(`/api/superadmin/support/features/${id}`, { method: "DELETE", credentials: "include" })
+    await fetchWithSuperadminCsrf(`/api/superadmin/support/features/${id}`, { method: "DELETE", credentials: "include" })
     fetchAll()
   }
 
@@ -198,6 +201,12 @@ export default function SupportPage() {
         </div>
       ) : (
         <>
+          {fetchError && (
+            <div className="mb-4 flex items-center justify-between gap-3 bg-destructive/10 border border-destructive/30 text-destructive rounded-xl px-4 py-3">
+              <p className="text-[13px] font-medium">{fetchError}</p>
+              <button onClick={fetchAll} className="text-[12px] font-bold underline whitespace-nowrap">Retry</button>
+            </div>
+          )}
           {/* Tickets Tab */}
           {tab === "tickets" && (
             <>
@@ -211,6 +220,10 @@ export default function SupportPage() {
                 <div className="bg-card rounded-xl border border-border p-12 text-center">
                   <span className="material-symbols-outlined text-muted-foreground text-[48px]">support_agent</span>
                   <p className="text-[14px] text-muted-foreground mt-2">No tickets yet</p>
+                  <p className="text-[12px] text-muted-foreground/70 mt-1">Merchant support tickets will appear here as they arrive.</p>
+                  <button onClick={fetchAll} className="mt-4 h-9 px-4 rounded-full bg-superadmin-accent text-white text-[13px] font-bold hover:opacity-90">
+                    Reload
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">

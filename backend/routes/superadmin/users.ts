@@ -35,6 +35,11 @@ router.get("/", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: 
       .offset(offset)
 
     const [total] = await db.select({ value: count() }).from(users)
+    // Header cards show platform-wide counts, not counts of the current page.
+    const [lockedUsers] = await db
+      .select({ value: count() })
+      .from(users)
+      .where(sql`${users.lockedUntil} IS NOT NULL AND ${users.lockedUntil} > ${new Date().toISOString()}`)
 
     // Get store/order counts per user
     const userIds = userList.map(u => u.id)
@@ -60,6 +65,7 @@ router.get("/", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: 
     return res.json({
       users: enrichedUsers,
       total: total.value,
+      summary: { activeUsers: total.value - lockedUsers.value, lockedUsers: lockedUsers.value },
       page,
       limit,
       totalPages: Math.ceil(total.value / limit),
@@ -73,7 +79,7 @@ router.get("/", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: 
 router.get("/:id", authenticateSuperadmin, async (req: SuperadminAuthRequest, res: Response) => {
   try {
     const db = getDb()
-    const [user] = await db.select().from(users).where(eq(users.id, req.params.id)).limit(1)
+    const [user] = await db.select().from(users).where(eq(users.id, req.params.id as string)).limit(1)
     if (!user) {
       return res.status(404).json({ error: "User not found" })
     }
