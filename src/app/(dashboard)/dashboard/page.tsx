@@ -130,7 +130,7 @@ export default function DashboardPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <button
-              onClick={() => router.push("/dashboard/connect-store")}
+              onClick={() => router.push("/onboarding")}
               className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-body-md font-bold shadow-md hover:opacity-90 transition-all inline-flex items-center justify-center gap-2"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
@@ -250,7 +250,7 @@ export default function DashboardPage() {
               )}
             </div>
             <button
-              onClick={() => router.push("/dashboard/connect-store")}
+              onClick={() => router.push("/onboarding")}
               className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-border rounded-lg text-body-sm text-on-surface-variant hover:bg-surface-container-low transition-colors"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>

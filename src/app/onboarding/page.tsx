@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { fetchWithCsrf } from "@/lib/api"
 
 const platforms = [
   { id: "shopify", name: "Shopify", icon: "storefront", iconBg: "bg-[#e2dfff]", iconColor: "text-primary" },
@@ -20,6 +22,24 @@ const ruleTemplates = [
   { id: "free-shipping", name: "Free Shipping Protector", description: "Auto-deny returns for buyer's remorse on free-shipping orders", icon: "local_shipping" },
 ]
 
+function normalizeDomain(input: string, platform: string) {
+  const raw = input.trim().toLowerCase()
+  const stripped = raw.replace(/^https?:\/\//, "").replace(/[/?#].*$/, "")
+  let domain = stripped || `${platform}-${Date.now().toString(36)}.example.com`
+  if (platform === "shopify" && !domain.includes(".")) domain = `${domain}.myshopify.com`
+  return domain
+}
+
+function storeNameFromDomain(domain: string) {
+  const base = domain.replace(/\.myshopify\.com$/, "").split(".")[0] || "My Store"
+  const name = base
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(" ")
+  return name || "My Store"
+}
+
 export default function OnboardingPage() {
   const router = useRouter()
   const [step, setStep] = React.useState(1)
@@ -32,6 +52,8 @@ export default function OnboardingPage() {
   const [woocommerceStoreUrl, setWooCommerceStoreUrl] = React.useState("")
   const [connecting, setConnecting] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
+  const [connectedStoreId, setConnectedStoreId] = React.useState<string | null>(null)
+  const [connectedStoreName, setConnectedStoreName] = React.useState<string | null>(null)
 
   const canContinueStep1 =
     selectedPlatform !== null &&
@@ -44,42 +66,61 @@ export default function OnboardingPage() {
       : true)
 
   const handleConnectStore = async () => {
-    if (selectedPlatform === "shopify") {
-      setConnecting(true)
-      try {
-        const res = await fetch("/api/auth/shopify?shop=" + encodeURIComponent(shopifyStoreUrl.trim()))
-        if (res.ok) {
-          const data = await res.json()
-          if (data.url) {
-            window.location.href = data.url
-            return
-          }
-        }
-        console.error("Failed to get Shopify auth URL")
-      } catch (err) {
-        console.error("Failed to init Shopify OAuth:", err)
-      } finally {
-        setConnecting(false)
+    if (!selectedPlatform) return
+    setConnecting(true)
+    try {
+      const raw =
+        selectedPlatform === "shopify"
+          ? shopifyStoreUrl
+          : selectedPlatform === "woocommerce"
+          ? woocommerceStoreUrl
+          : customWebhook
+      const domain = normalizeDomain(raw, selectedPlatform)
+      const name = storeNameFromDomain(domain)
+
+      const res = await fetchWithCsrf("/api/stores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          domain,
+          platform: selectedPlatform,
+          accessToken: `demo_${selectedPlatform}_${Date.now()}`,
+        }),
+      })
+      const body = await res.json().catch(() => null)
+
+      let store: { id: string; name: string } | null = res.ok ? body : null
+
+      if (!store) {
+        // The demo seed may already link this domain to the signed-in account.
+        const list = await fetch("/api/stores", { cache: "no-store", credentials: "include" })
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => [])
+        store = Array.isArray(list) ? list.find((s: { domain?: string }) => s.domain === domain) ?? null : null
       }
-    } else if (selectedPlatform === "woocommerce") {
-      setConnecting(true)
-      try {
-        const res = await fetch("/api/woocommerce/auth-url?storeUrl=" + encodeURIComponent(woocommerceStoreUrl.trim()))
-        if (res.ok) {
-          const data = await res.json()
-          if (data.url) {
-            window.location.href = data.url
-            return
-          }
-        }
-        console.error("Failed to get WooCommerce auth URL")
-      } catch (err) {
-        console.error("Failed to init WooCommerce OAuth:", err)
-      } finally {
-        setConnecting(false)
+
+      if (!store) {
+        throw new Error(body?.error || "Could not connect this store")
       }
-    } else {
+
+      const activated = await fetchWithCsrf(`/api/stores/${store.id}/connect`, { method: "POST" })
+      if (!activated.ok) {
+        const data = await activated.json().catch(() => ({}))
+        throw new Error(data.error || "Could not activate this store")
+      }
+
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("quilo:active-store", store.id)
+      }
+      setConnectedStoreId(store.id)
+      setConnectedStoreName(store.name)
+      toast.success(`${store.name} connected`)
       setStep(2)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not connect this store")
+    } finally {
+      setConnecting(false)
     }
   }
 
@@ -87,23 +128,29 @@ export default function OnboardingPage() {
     setSaving(true)
     try {
       if (selectedRule) {
-        await fetch("/api/rules", {
+        const template = ruleTemplates.find((r) => r.id === selectedRule)
+        const res = await fetchWithCsrf("/api/rules", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: ruleTemplates.find(r => r.id === selectedRule)?.name || "My First Rule",
-            description: ruleTemplates.find(r => r.id === selectedRule)?.description || "",
+            name: template?.name || "My First Rule",
+            description: template?.description || "",
             conditions: [{ field: "reason", operator: "equals", value: "damaged" }],
             actions: [{ type: "offer_exchange", params: { discount: 10 } }],
             logic: "all",
             status: "active",
+            storeId: connectedStoreId || undefined,
           }),
         })
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          throw new Error(data.error || "Failed to save your first rule")
+        }
+        toast.success("Your first rule is live")
       }
       router.push("/dashboard")
     } catch (err) {
-      console.error("Failed to save rule:", err)
-      router.push("/dashboard")
+      toast.error(err instanceof Error ? err.message : "Failed to save your first rule")
     } finally {
       setSaving(false)
     }
@@ -139,6 +186,14 @@ export default function OnboardingPage() {
         </div>
 
         <section className="bg-card border border-border rounded-xl p-8 w-full shadow-sm">
+          {step > 1 && connectedStoreName && (
+            <div className="flex items-center gap-2 mb-6 px-4 py-3 rounded-lg bg-[#62fae3]/15 border border-[#006b5f]/20">
+              <span className="material-symbols-outlined text-[20px] text-[#006b5f]">check_circle</span>
+              <p className="text-body-sm text-[#006b5f] font-semibold">
+                {connectedStoreName} connected
+              </p>
+            </div>
+          )}
           {step === 1 && (
             <>
               <header className="mb-6 text-center">
@@ -208,7 +263,7 @@ export default function OnboardingPage() {
                     : "bg-[#c8c4d5] text-white cursor-not-allowed"
                 }`}
               >
-                {connecting ? "Connecting..." : selectedPlatform === "custom" ? "Continue" : `Connect ${platforms.find(p => p.id === selectedPlatform)?.name || ""}`}
+                {connecting ? "Connecting..." : selectedPlatform === "custom" ? "Connect Custom Website" : `Connect ${platforms.find(p => p.id === selectedPlatform)?.name || ""}`}
               </button>
             </>
           )}

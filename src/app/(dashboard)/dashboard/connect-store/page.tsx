@@ -2,6 +2,7 @@
 import { fetchWithCsrf } from "@/lib/api"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 
 const platforms = [
@@ -170,6 +171,13 @@ export default function ConnectStorePage() {
           </div>
           <h2 className="text-[32px] font-semibold text-foreground tracking-tight">Connect Your Store</h2>
           <p className="text-body-md text-on-surface-variant mt-2 max-w-lg mx-auto">Choose your e-commerce platform to start automating returns. We support all major platforms.</p>
+          <Link
+            href="/onboarding"
+            className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 rounded-lg text-[12px] font-semibold text-[#1f108e] bg-[#e5eeff] hover:bg-[#d8e6ff] transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">rocket_launch</span>
+            Use guided onboarding instead
+          </Link>
         </div>
 
         {!selected ? (
