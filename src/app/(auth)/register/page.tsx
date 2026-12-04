@@ -24,7 +24,7 @@ export default function RegisterPage() {
       return
     }
     toast.success("Account created!")
-    router.push("/onboarding")
+    router.push("/select-store")
   }
   return (
     <div className="min-h-screen bg-[#f8f9ff] flex items-center justify-center p-4">

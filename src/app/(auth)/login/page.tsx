@@ -23,7 +23,8 @@ export default function LoginPage() {
       return
     }
     toast.success("Welcome back!")
-    router.push("/dashboard")
+    const from = new URLSearchParams(window.location.search).get("from")
+    router.push(from ? `/select-store?from=${encodeURIComponent(from)}` : "/select-store")
   }
 
   return (

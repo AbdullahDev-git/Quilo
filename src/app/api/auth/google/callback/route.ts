@@ -8,5 +8,5 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/login?error=google_auth_failed", req.url))
   }
 
-  return NextResponse.redirect(new URL("/dashboard", req.url))
+  return NextResponse.redirect(new URL("/select-store", req.url))
 }

@@ -25,8 +25,21 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/superadmin", request.url))
     }
     if ((pathname === "/login" || pathname === "/register") && merchantSession) {
-      return NextResponse.redirect(new URL("/dashboard", request.url))
+      return NextResponse.redirect(new URL("/select-store", request.url))
     }
+    return NextResponse.next()
+  }
+
+  // Store picker needs a merchant session
+  if (pathname.startsWith("/select-store")) {
+    const session = request.cookies.get("session")
+
+    if (!session) {
+      const loginUrl = new URL("/login", request.url)
+      loginUrl.searchParams.set("from", pathname)
+      return NextResponse.redirect(loginUrl)
+    }
+
     return NextResponse.next()
   }
 

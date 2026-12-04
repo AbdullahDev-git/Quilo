@@ -13,6 +13,12 @@ const router = Router()
 
 router.use(authenticate)
 
+// Never expose platform access tokens to the browser.
+function publicStore(store: Record<string, unknown>) {
+  const { accessToken: _accessToken, ...safe } = store
+  return safe
+}
+
 router.get("/", async (req: AuthRequest, res: Response) => {
   try {
     const userStores = await getDb()
@@ -20,7 +26,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       .from(stores)
       .where(eq(stores.userId, req.userId!))
 
-    return res.json(userStores)
+    return res.json(userStores.map(publicStore))
   } catch (error) {
     log.error({ err: error, userId: req.userId }, "Failed to fetch stores")
     return res.status(500).json({ error: "Failed to fetch stores" })
@@ -48,7 +54,7 @@ router.post("/", audit("store.created"), validate(createStoreSchema), async (req
     const [store] = await getDb().select().from(stores).where(eq(stores.id, storeId)).limit(1)
 
     log.info({ storeId: store.id, userId: req.userId, domain }, "Store created")
-    return res.status(201).json(store)
+    return res.status(201).json(publicStore(store))
   } catch (error) {
     log.error({ err: error, userId: req.userId }, "Failed to create store")
     return res.status(500).json({ error: "Failed to create store" })
@@ -76,9 +82,41 @@ router.post("/connect", audit("store.connected"), validate(connectStoreSchema), 
     const [store] = await getDb().select().from(stores).where(eq(stores.id, storeId)).limit(1)
 
     log.info({ storeId: store.id, userId: req.userId, domain: shop }, "Store connected via OAuth")
-    return res.status(201).json(store)
+    return res.status(201).json(publicStore(store))
   } catch (error) {
     log.error({ err: error, userId: req.userId }, "Failed to connect store")
+    return res.status(500).json({ error: "Failed to connect store" })
+  }
+})
+
+// Demo-safe connect: activates a store already linked to the signed-in merchant.
+// Production platforms still use the OAuth /connect flow above.
+router.post("/:id/connect", audit("store.connected"), async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params as { id: string }
+
+    const [store] = await getDb()
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, id), eq(stores.userId, req.userId!)))
+      .limit(1)
+
+    if (!store) {
+      return res.status(404).json({ error: "Store not found" })
+    }
+
+    const now = new Date().toISOString()
+    await getDb()
+      .update(stores)
+      .set({ status: "active", updatedAt: now })
+      .where(eq(stores.id, id))
+
+    const [updated] = await getDb().select().from(stores).where(eq(stores.id, id)).limit(1)
+
+    log.info({ storeId: id, userId: req.userId }, "Store connected")
+    return res.json(publicStore(updated))
+  } catch (error) {
+    log.error({ err: error, storeId: req.params.id as string }, "Failed to connect store")
     return res.status(500).json({ error: "Failed to connect store" })
   }
 })
