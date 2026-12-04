@@ -31,7 +31,9 @@ router.post("/checkout", async (req: AuthRequest, res: Response) => {
 
     const service = createLemonSqueezyService()
     if (!service) {
-      return res.status(503).json({ error: "Lemon Squeezy not configured" })
+      return res.status(503).json({
+        error: "Payments are not connected in this demo environment. Add Lemon Squeezy keys to enable checkout.",
+      })
     }
 
     const successUrl = `${config.frontendUrl}/dashboard/billing?success=true`
@@ -51,11 +53,45 @@ router.post("/checkout", async (req: AuthRequest, res: Response) => {
   }
 })
 
+// Fallback catalog so the demo billing screen always has something to show,
+// even when Lemon Squeezy keys are not configured. Mirrors the live API shape.
+const DEMO_PRODUCTS = {
+  data: [
+    {
+      id: "demo-starter",
+      attributes: {
+        name: "Starter",
+        description: "For new stores automating their first returns.",
+        status: "active",
+        variants: [{ id: 1, attributes: { status: "active", price: 2900, interval: "month" } }],
+      },
+    },
+    {
+      id: "demo-pro",
+      attributes: {
+        name: "Pro",
+        description: "AI decisions, spend caps and unlimited team seats.",
+        status: "active",
+        variants: [{ id: 2, attributes: { status: "active", price: 7900, interval: "month" } }],
+      },
+    },
+    {
+      id: "demo-scale",
+      attributes: {
+        name: "Scale",
+        description: "High-volume stores with priority support.",
+        status: "active",
+        variants: [{ id: 3, attributes: { status: "active", price: 19900, interval: "month" } }],
+      },
+    },
+  ],
+}
+
 router.get("/products", async (req: AuthRequest, res: Response) => {
   try {
     const service = createLemonSqueezyService()
     if (!service) {
-      return res.status(503).json({ error: "Lemon Squeezy not configured" })
+      return res.json(DEMO_PRODUCTS)
     }
 
     const products = await service.listProducts()

@@ -1,5 +1,6 @@
 "use client"
 import { fetchWithCsrf } from "@/lib/api"
+import { toast } from "@/components/toast"
 
 import * as React from "react"
 
@@ -88,11 +89,11 @@ export default function BillingPage() {
       if (res.ok && data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || "Failed to create checkout")
+        toast(data.error || "Failed to create checkout", "error")
       }
     } catch (err) {
       console.error("Checkout failed:", err)
-      alert("Failed to create checkout")
+      toast("Failed to create checkout", "error")
     } finally {
       setProcessing(null)
     }
@@ -111,14 +112,14 @@ export default function BillingPage() {
       })
       const data = await res.json()
       if (res.ok) {
-        alert("Subscription cancelled")
+        toast("Subscription cancelled")
         fetchData()
       } else {
-        alert(data.error || "Failed to cancel subscription")
+        toast(data.error || "Failed to cancel subscription", "error")
       }
     } catch (err) {
       console.error("Cancel failed:", err)
-      alert("Failed to cancel subscription")
+      toast("Failed to cancel subscription", "error")
     } finally {
       setProcessing(null)
     }

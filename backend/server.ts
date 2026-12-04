@@ -128,7 +128,10 @@ app.use("/api/orders", apiLimiter, authenticate, csrfProtection, ordersRoutes)
 app.use("/api/analytics", apiLimiter, authenticate, csrfProtection, analyticsRoutes)
 app.use("/api/approvals", apiLimiter, authenticate, csrfProtection, approvalsRoutes)
 app.use("/api/customers", apiLimiter, authenticate, csrfProtection, customersRoutes)
-app.use("/api/chat", chatLimiter, authenticate, csrfProtection, chatRoutes)
+// Chat has both public widget endpoints and authenticated merchant endpoints.
+// Auth/CSRF are applied per-route inside the chat router so the widget can post
+// without a merchant session.
+app.use("/api/chat", chatLimiter, chatRoutes)
 app.use("/api/portal", portalLimiter, portalRoutes)
 app.use("/api/webhooks", apiLimiter, authenticate, csrfProtection, requirePaidPlan, webhooksMgmtRoutes)
 app.use("/api/dashboard", apiLimiter, authenticate, csrfProtection, dashboardRoutes)

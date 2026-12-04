@@ -5,8 +5,8 @@ import { createContextLogger } from "../config/logger"
 import { buildOrderNotificationEmail } from "./email"
 import { addEmailJob, addWebhookDelivery } from "../jobs/queue"
 import { getDb } from "../config/database"
-import { actionLogs } from "../models/schema"
-import { eq, and } from "drizzle-orm"
+import { actionLogs, orders } from "../models/schema"
+import { eq, and, or } from "drizzle-orm"
 import { checkRefundAllowed, recordRefund } from "./spend-caps"
 import { formatMoney } from "../config/currency"
 
@@ -420,6 +420,27 @@ Return ONLY valid JSON:
               await recordRefund(this.userId, this.storeId, mockAmount)
             }
             await this.logAction(String(orderId), ruleId, ruleName, action.type, "success", false, null, "Mock mode - no Shopify")
+            // Keep the local order record in sync so the Orders/Returns screens
+            // reflect the demo refund that the customer just saw.
+            const cleanNumber = String(data.orderNumber || "").replace(/^#/, "")
+            if (this.storeId && cleanNumber) {
+              await getDb()
+                .update(orders)
+                .set({
+                  status: "refunded",
+                  returnStatus: "approved",
+                  updatedAt: new Date().toISOString(),
+                })
+                .where(and(
+                  eq(orders.storeId, this.storeId),
+                  or(
+                    eq(orders.orderNumber, cleanNumber),
+                    eq(orders.orderNumber, `#${cleanNumber}`),
+                    eq(orders.orderId, cleanNumber),
+                    eq(orders.orderId, `QML-${cleanNumber}`)
+                  )
+                ))
+            }
             // NO email in mock mode
             return { success: true, verified: false, mock: true, emailSent: false }
           }

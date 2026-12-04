@@ -9,12 +9,16 @@ import { Toaster } from "@/components/toast"
 
 const navItems = [
   { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-  { label: "Rules", href: "/dashboard/rules", icon: "rule" },
-  { label: "Approval Queue", href: "/dashboard/approval-queue", icon: "pending_actions" },
   { label: "Orders", href: "/dashboard/orders", icon: "shopping_bag" },
   { label: "Returns Hub", href: "/dashboard/returns", icon: "assignment_return" },
+  { label: "Rules", href: "/dashboard/rules", icon: "rule" },
+  { label: "Approval Queue", href: "/dashboard/approval-queue", icon: "pending_actions" },
   { label: "Chatbot", href: "/dashboard/chatbot", icon: "chat" },
   { label: "Analytics", href: "/dashboard/analytics", icon: "analytics" },
+  { label: "Stores", href: "/dashboard/stores", icon: "storefront" },
+  { label: "Billing", href: "/dashboard/billing", icon: "credit_card" },
+  { label: "Activity", href: "/dashboard/activity", icon: "history" },
+  { label: "Webhooks", href: "/dashboard/webhooks", icon: "webhook" },
   { label: "Settings", href: "/dashboard/settings", icon: "settings" },
 ]
 

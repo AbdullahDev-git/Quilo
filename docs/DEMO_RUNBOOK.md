@@ -77,6 +77,27 @@ status/store filters, and a copy/open customer-portal link.
   deterministic demo mode (rule's primary action, mock refund, no live Shopify call or
   email). Real connected stores keep the normal AI + Shopify + spend-cap path.
 
+### Chatbot demo (merchant + widget)
+
+Open `/dashboard/chatbot`, keep **Kapda Clothing** selected, then either use the history
+tab or open `/widget/<storeId>` to chat as a customer.
+
+- Sample stores answer with a deterministic keyword fallback (no AI call, ~2-4s), so the
+  demo never stalls on an external API.
+- Try: `I want to return an order #1026` → `Lawn Kurti` → `Item damaged or defective` →
+  `refund` → `yes`. The bot confirms the mock refund and the order becomes
+  **refunded / approved** in Orders and Returns Hub.
+- Order tracking works too: `where is my order #1029?` replies with status, fulfilment
+  and total.
+- The embeddable widget posts to `/api/chat/message`; merchant session routes use
+  `/api/chat/sessions/...` and stay behind login.
+
+### Billing demo
+
+`/dashboard/billing` always shows the Starter / Pro / Scale catalog. Checkout is disabled
+in the local demo (no Lemon Squeezy keys) and shows a clear notice: *"Payments are not
+connected in this demo environment."* Subscription/seats still render from seeded data.
+
 ## 5. Troubleshooting
 
 | Symptom | Fix |

@@ -1,4 +1,4 @@
-import { detectIntent, IntentResult, ChatIntent } from "./chatbot"
+import { detectIntent, fallbackIntentDetection, IntentResult, ChatIntent } from "./chatbot"
 import { getStoreContext, StoreContext } from "./store-context"
 import { ShopifyService } from "./shopify"
 import { RulesEngine } from "./rules-engine"
@@ -88,10 +88,20 @@ export async function processMessage(
     .orderBy(chatMessages.createdAt)
     .limit(20)
 
-  const intentResult = await detectIntent(
-    message,
-    history.map((h: any) => ({ role: h.role, content: h.content }))
-  )
+  // Seeded demo stores must respond instantly. Skip the live AI call and use
+  // the deterministic keyword fallback so demos never wait on an external API.
+  const [storeRecord] = await db
+    .select()
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1)
+
+  const intentResult = isSampleStoreRecord(storeRecord)
+    ? fallbackIntentDetection(message)
+    : await detectIntent(
+        message,
+        history.map((h: any) => ({ role: h.role, content: h.content }))
+      )
 
   const storeContext = await getStoreContext(storeId)
 
@@ -257,20 +267,15 @@ async function handleOrderLookup(
 
   const db = getDb()
   let order: any = null
+  let shopifyOrder: any = null
 
   if (entities.orderNumber) {
-    const [found] = await db
-      .select()
-      .from(orders)
-      .where(and(
-        eq(orders.orderId, entities.orderNumber.replace(/^#/, "")),
-        eq(orders.storeId, storeId)
-      ))
-      .limit(1)
-    order = found
+    const result = await lookupOrderForReturn(entities.orderNumber, storeId, storeContext)
+    order = result.order
+    shopifyOrder = result.shopifyOrder
   }
 
-  if (!order && entities.customerEmail) {
+  if (!order && !shopifyOrder && entities.customerEmail) {
     const [found] = await db
       .select()
       .from(orders)
@@ -283,21 +288,14 @@ async function handleOrderLookup(
     order = found
   }
 
-  if (!order && entities.orderNumber && storeContext?.platform === "shopify") {
-    const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1)
-    if (store[0]) {
-      const shopify = new ShopifyService(store[0].domain, store[0].accessToken)
-      const shopifyOrder = await shopify.findByOrderNumber(entities.orderNumber)
-      if (shopifyOrder) {
-        actions.push({ type: "shopify_order_lookup", status: "success", details: { orderId: shopifyOrder.id } })
-        return {
-          message: `I found your order **${shopifyOrder.name}**!\n\n📦 **Status:** ${shopifyOrder.financial_status}\n🚚 **Fulfillment:** ${shopifyOrder.fulfillment_status || "Not fulfilled"}\n💰 **Total:** ${formatMoney(shopifyOrder.total_price)}\n\nIs there anything else you'd like to know about this order?`,
-          intent: "order_lookup",
-          sessionId: session.id,
-          actions,
-          nextStep: "idle",
-        }
-      }
+  if (shopifyOrder) {
+    actions.push({ type: "shopify_order_lookup", status: "success", details: { orderId: shopifyOrder.id } })
+    return {
+      message: `I found your order **${shopifyOrder.name}**!\n\n📦 **Status:** ${shopifyOrder.financial_status}\n🚚 **Fulfillment:** ${shopifyOrder.fulfillment_status || "Not fulfilled"}\n💰 **Total:** ${formatMoney(shopifyOrder.total_price)}\n\nIs there anything else you'd like to know about this order?`,
+      intent: "order_lookup",
+      sessionId: session.id,
+      actions,
+      nextStep: "idle",
     }
   }
 

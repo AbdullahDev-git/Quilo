@@ -1,11 +1,17 @@
 import { ShopifyService } from "./shopify"
 import { WooCommerceService } from "./woocommerce"
 import { getDb } from "../config/database"
-import { stores, rules } from "../models/schema"
-import { eq, and } from "drizzle-orm"
+import { stores, rules, orders } from "../models/schema"
+import { eq, and, or, isNull } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
 
 const log = createContextLogger({ module: "store-context" })
+
+function isSampleStore(store: any): boolean {
+  if (!store) return false
+  if (store.isSample === "true") return true
+  return /^(sample_token_|demo_)/.test(String(store.accessToken || ""))
+}
 
 export interface StoreContext {
   storeId: string
@@ -66,11 +72,17 @@ export async function getStoreContext(storeId: string): Promise<StoreContext | n
       return null
     }
 
-    // Fetch store rules (as policy proxy)
+    // Fetch store rules (as policy proxy). Seeded/demo rules are global
+    // (storeId = null) and owned by the merchant, so include them too.
     const storeRules = await db
       .select()
       .from(rules)
-      .where(eq(rules.storeId, storeId))
+      .where(
+        or(
+          eq(rules.storeId, storeId),
+          and(isNull(rules.storeId), eq(rules.userId, store.userId))
+        )
+      )
       .limit(20)
 
     // Build context based on platform
@@ -78,7 +90,48 @@ export async function getStoreContext(storeId: string): Promise<StoreContext | n
     let policies: StoreContext["policies"] = {}
     let products: StoreContext["products"] = []
 
-    if (store.platform === "shopify") {
+    if (isSampleStore(store)) {
+      // Seeded demo stores use placeholder marketplace tokens. Build context
+      // locally so the widget responds instantly and never calls a live API.
+      shop = {
+        name: store.name,
+        email: "support@quilo.app",
+        currency: "PKR",
+        timezone: "Asia/Karachi",
+        country: "PK",
+      }
+      policies = {
+        refund: "Items can be returned within 30 days of delivery. Damaged or defective items are refunded automatically.",
+        shipping: "Standard delivery in 3-5 working days. Return pickup is scheduled within 48 hours.",
+      }
+
+      const storeOrders = await db
+        .select({ lineItems: orders.lineItems })
+        .from(orders)
+        .where(eq(orders.storeId, storeId))
+        .limit(50)
+      const seen = new Set<string>()
+      for (const row of storeOrders) {
+        let items: any[] = []
+        try {
+          items = typeof row.lineItems === "string" ? JSON.parse(row.lineItems) : (row.lineItems as any[]) || []
+        } catch {
+          items = []
+        }
+        for (const item of items) {
+          const key = String(item.sku || item.title || "")
+          if (!key || seen.has(key)) continue
+          seen.add(key)
+          products.push({
+            id: key,
+            title: item.title || key,
+            price: String(item.price || 0),
+            inStock: true,
+          })
+        }
+        if (products.length >= 20) break
+      }
+    } else if (store.platform === "shopify") {
       const shopify = new ShopifyService(store.domain, store.accessToken)
 
       // Fetch shop info

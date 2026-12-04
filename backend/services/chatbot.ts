@@ -134,7 +134,7 @@ export async function detectIntent(
   }
 }
 
-function fallbackIntentDetection(message: string): IntentResult {
+export function fallbackIntentDetection(message: string): IntentResult {
   const lower = message.toLowerCase()
 
   // Extract order number
@@ -146,7 +146,12 @@ function fallbackIntentDetection(message: string): IntentResult {
   const customerEmail = emailMatch?.[0]
 
   // Simple keyword-based intent detection
-  if (/^(hi|hello|hey|salam|asalam|good (morning|afternoon|evening))/.test(lower)) {
+  // Only treat a message as a plain greeting when it isn't also carrying a
+  // request. "Hi, my order #1026 arrived damaged" should be a return request.
+  if (
+    /^(hi|hello|hey|salam|asalam|good (morning|afternoon|evening))/.test(lower) &&
+    !/(order|return|refund|exchange|track|status|damage|policy|shipping|delivery)/.test(lower)
+  ) {
     return {
       intent: "greeting",
       entities: { customerEmail },
@@ -173,7 +178,10 @@ function fallbackIntentDetection(message: string): IntentResult {
     }
   }
 
-  if (/(order|tracking|status|kahan hai|deliver)/.test(lower) || orderNumber) {
+  if (
+    (/(order|tracking|status|kahan hai|deliver)/.test(lower) || orderNumber) &&
+    !/(return|refund|wapas|wapsi)/.test(lower)
+  ) {
     return {
       intent: "order_lookup",
       entities: { orderNumber, customerEmail },

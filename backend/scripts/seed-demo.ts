@@ -435,6 +435,75 @@ export async function seedAccountSampleData(db: SeedDb, userId: string) {
     })
   }
 
+  // --- Webhooks (for the Webhooks screen) ---
+  await db.insert(s.webhooks).values([
+    {
+      storeId: shopifyStoreId, topic: "orders/create", endpoint: "https://kapda-clothing.myshopify.com/webhooks/quilo/orders",
+      status: "active", lastDeliveryAt: daysAgo(1), createdAt: daysAgo(90),
+    },
+    {
+      storeId: shopifyStoreId, topic: "refunds/create", endpoint: "https://kapda-clothing.myshopify.com/webhooks/quilo/refunds",
+      status: "active", lastDeliveryAt: daysAgo(2), createdAt: daysAgo(90),
+    },
+    {
+      storeId: wooStoreId, topic: "order.updated", endpoint: "https://noorhome.pk/wp-json/quilo/v1/orders",
+      status: "paused", lastDeliveryAt: daysAgo(9), createdAt: daysAgo(75),
+    },
+  ])
+
+  // --- Chatbot conversations (for the Chat History tab) ---
+  const chatSessionRows = [
+    {
+      id: crypto.randomUUID(), storeId: shopifyStoreId,
+      customerEmail: "mariam.javed@gmail.com", customerName: "Mariam Javed",
+      status: "active", intent: "return_request",
+      context: { orderNumber: "#1026", reason: "Damaged item" },
+      startedAt: daysAgo(1, 10), lastMessageAt: daysAgo(1, 11),
+      messages: [
+        { role: "customer", content: "Hi, my coffee table arrived with a deep scratch on the top.", intent: "return_request" },
+        { role: "bot", content: "I'm sorry about that! I can see order #1026. Would you like a refund or a replacement?", intent: "return_request" },
+        { role: "customer", content: "A refund please. It was a gift and I don't want another one.", intent: "return_request" },
+        { role: "bot", content: "Done — your refund for Rs. 31,200 has been submitted. You'll get an email confirmation shortly.", intent: "refund_processed" },
+      ],
+    },
+    {
+      id: crypto.randomUUID(), storeId: shopifyStoreId,
+      customerEmail: "usman.ali@gmail.com", customerName: "Usman Ali",
+      status: "closed", intent: "order_status",
+      context: { orderNumber: "#1029" },
+      startedAt: daysAgo(4, 15), lastMessageAt: daysAgo(4, 16), endedAt: daysAgo(4, 16),
+      messages: [
+        { role: "customer", content: "Where is my order #1029?", intent: "order_status" },
+        { role: "bot", content: "Order #1029 was delivered 3 days ago. Is there anything else I can help with?", intent: "order_status" },
+        { role: "customer", content: "No, thanks!", intent: "general" },
+      ],
+    },
+    {
+      id: crypto.randomUUID(), storeId: wooStoreId,
+      customerEmail: "sana.iqbal@yahoo.com", customerName: "Sana Iqbal",
+      status: "closed", intent: "exchange_request",
+      context: { orderNumber: "#1012" },
+      startedAt: daysAgo(8, 12), lastMessageAt: daysAgo(8, 13), endedAt: daysAgo(8, 13),
+      messages: [
+        { role: "customer", content: "The bedsheet set is the wrong size. Can I exchange it?", intent: "exchange_request" },
+        { role: "bot", content: "Of course. I've started an exchange for order #1012 — our team will email you a pickup label.", intent: "exchange_request" },
+      ],
+    },
+  ]
+  for (const session of chatSessionRows) {
+    const { messages, ...sessionRow } = session
+    await db.insert(s.chatSessions).values(sessionRow)
+    await db.insert(s.chatMessages).values(
+      messages.map((m) => ({
+        sessionId: session.id,
+        role: m.role,
+        content: m.content,
+        intent: m.intent,
+        createdAt: session.startedAt,
+      }))
+    )
+  }
+
   // --- Orders + action logs ---
   const storeIdOf = (k: "shopify" | "woo") => (k === "shopify" ? shopifyStoreId : wooStoreId)
   let orderCounter = 1001

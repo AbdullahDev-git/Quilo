@@ -4,6 +4,7 @@ import { chatSessions, chatMessages } from "../models/schema"
 import { AuthRequest, authenticate } from "../middleware/auth"
 import { eq, and, desc } from "drizzle-orm"
 import { validate, chatMessageSchema, createChatSessionSchema } from "../middleware/validate"
+import { csrfProtection } from "../middleware/csrf"
 import { processMessage } from "../services/conversation"
 import { getStoreContext, clearStoreContextCache } from "../services/store-context"
 import { config } from "../config"
@@ -62,7 +63,7 @@ router.get("/store-context/:storeId", async (req: any, res: Response) => {
 })
 
 // Refresh store context (merchant only)
-router.post("/store-context/:storeId/refresh", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/store-context/:storeId/refresh", authenticate, csrfProtection, async (req: AuthRequest, res: Response) => {
   try {
     const { storeId } = req.params as { storeId: string }
     clearStoreContextCache(storeId)
@@ -117,7 +118,7 @@ router.get("/sessions/:sessionId/messages", authenticate, async (req: AuthReques
 })
 
 // Close a chat session (merchant only)
-router.post("/sessions/:sessionId/close", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/sessions/:sessionId/close", authenticate, csrfProtection, async (req: AuthRequest, res: Response) => {
   try {
     const { sessionId } = req.params as { sessionId: string }
 
