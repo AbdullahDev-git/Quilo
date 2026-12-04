@@ -4,11 +4,19 @@ import { ShopifyService } from "./shopify"
 import { RulesEngine } from "./rules-engine"
 import { getDb } from "../config/database"
 import { chatSessions, chatMessages, stores, orders, rules, actionLogs } from "../models/schema"
-import { eq, and, desc } from "drizzle-orm"
+import { eq, and, or, isNull, isNotNull, desc } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
 import { formatMoney } from "../config/currency"
 
 const log = createContextLogger({ module: "conversation" })
+
+// Seeded/sample stores use placeholder tokens. Treat them as demo data so the
+// portal never calls a real marketplace API and decisions stay deterministic.
+function isSampleStoreRecord(storeRecord: any): boolean {
+  if (!storeRecord) return false
+  if (storeRecord.isSample === "true") return true
+  return /^(sample_token_|demo_)/.test(String(storeRecord.accessToken || ""))
+}
 
 export interface ConversationState {
   sessionId: string
@@ -532,13 +540,19 @@ async function lookupOrderForReturn(
   const db = getDb()
   const cleanNumber = orderNumber.replace(/^#/, "")
 
-  // Try local DB first
+  // Try local DB first — accept the external id (QML-1001), the display
+  // number (#1001 / 1001) or the raw value typed by the customer.
   const [dbOrder] = await db
     .select()
     .from(orders)
     .where(and(
-      eq(orders.orderId, cleanNumber),
-      eq(orders.storeId, storeId)
+      eq(orders.storeId, storeId),
+      or(
+        eq(orders.orderId, orderNumber.trim()),
+        eq(orders.orderId, cleanNumber),
+        eq(orders.orderNumber, cleanNumber),
+        eq(orders.orderNumber, `#${cleanNumber}`)
+      )
     ))
     .limit(1)
 
@@ -548,9 +562,9 @@ async function lookupOrderForReturn(
     .where(eq(stores.id, storeId))
     .limit(1)
 
-  // Try Shopify directly if not in DB
+  // Try Shopify directly if not in DB (skip for seeded demo stores)
   let shopifyOrder: any = null
-  if (!dbOrder && storeRecord?.accessToken && storeRecord?.domain && storeContext?.platform !== "woocommerce") {
+  if (!dbOrder && storeRecord && !isSampleStoreRecord(storeRecord) && storeRecord.accessToken && storeRecord.domain && storeContext?.platform !== "woocommerce") {
     try {
       const shopify = new ShopifyService(storeRecord.domain, storeRecord.accessToken)
       shopifyOrder = await shopify.findByOrderNumber(cleanNumber)
@@ -590,11 +604,20 @@ export async function checkRulesForReturn(
       customerEmail = shopifyOrder.email || shopifyOrder.customer?.email || customerEmail
     }
 
-    // Load active rules for this store
+    // Load active rules for this store. Seeded/demo rules may be global
+    // (storeId = null), so include them when they belong to the store owner.
     const storeRules = await db
       .select()
       .from(rules)
-      .where(and(eq(rules.storeId, storeId), eq(rules.status, "active")))
+      .where(and(
+        eq(rules.status, "active"),
+        storeRecord?.userId
+          ? or(
+              eq(rules.storeId, storeId),
+              and(isNull(rules.storeId), eq(rules.userId, storeRecord.userId))
+            )
+          : eq(rules.storeId, storeId)
+      ))
       .orderBy(rules.priority)
 
     if (storeRules.length === 0) {
@@ -607,11 +630,32 @@ export async function checkRulesForReturn(
     }
 
     // Build order data for rule evaluation
+    const orderAgeDays = order?.createdAt
+      ? Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 86_400_000))
+      : 0
+    let returnCount30d = 0
+    if (customerEmail) {
+      try {
+        const recentReturns = await db
+          .select({ id: orders.id })
+          .from(orders)
+          .where(and(
+            eq(orders.storeId, storeId),
+            eq(orders.customerEmail, customerEmail),
+            isNotNull(orders.returnStatus)
+          ))
+        returnCount30d = recentReturns.length
+      } catch {
+        returnCount30d = 0
+      }
+    }
+
     const orderData: Record<string, any> = {
       orderId: customerId,
       orderNumber,
       amount: orderAmount,
       totalAmount: orderAmount,
+      order_total: orderAmount,
       currency: orderCurrency,
       customerEmail,
       customerName: order?.customerName || shopifyOrder?.customer?.first_name || "",
@@ -621,6 +665,11 @@ export async function checkRulesForReturn(
       financialStatus: order?.financialStatus || shopifyOrder?.financial_status || "paid",
       fulfillmentStatus: order?.fulfillmentStatus || shopifyOrder?.fulfillment_status || "unfulfilled",
       lineItems: order ? (typeof order.lineItems === "string" ? JSON.parse(order.lineItems) : order.lineItems) : (shopifyOrder?.line_items || []),
+      order_age_days: orderAgeDays,
+      return_count_30d: returnCount30d,
+      in_stock: context.inStock ?? true,
+      has_receipt: context.hasReceipt ?? Boolean(order),
+      demo_mode: isSampleStoreRecord(storeRecord),
     }
 
     // Evaluate rules to find matching ones
@@ -669,7 +718,7 @@ export async function checkRulesForReturn(
     let shopifyService: ShopifyService | undefined
     let storeUserId = storeRecord?.userId || ""
 
-    if (storeRecord?.accessToken && storeRecord?.domain && storeContext?.platform !== "woocommerce") {
+    if (storeRecord?.accessToken && storeRecord?.domain && !isSampleStoreRecord(storeRecord) && storeContext?.platform !== "woocommerce") {
       shopifyService = new ShopifyService(storeRecord.domain, storeRecord.accessToken)
     }
 
@@ -742,6 +791,7 @@ export async function checkRulesForReturn(
             ruleName: rule.name,
             action: executedAction,
             amount: orderAmount,
+            currency: orderCurrency,
             verified: result.verified,
             mock: result.mock,
             emailSent: result.emailSent,
@@ -751,11 +801,16 @@ export async function checkRulesForReturn(
       }
 
       // Non-refund action executed (exchange, flag, etc.)
+      const actionLower = executedAction.toLowerCase()
       return {
         type: "rule_check",
         status: "executed",
         details: {
-          decision: executedAction.toLowerCase().includes("deny") ? "auto_deny" : "auto_approve",
+          decision: actionLower.includes("deny")
+            ? "auto_deny"
+            : actionLower.includes("flag") || actionLower.includes("review")
+              ? "flag_for_review"
+              : "auto_approve",
           ruleName: rule.name,
           action: executedAction,
           emailSent: result.emailSent,

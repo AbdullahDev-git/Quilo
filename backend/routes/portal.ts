@@ -2,8 +2,8 @@ import { Router, Response } from "express"
 import { getStoreContext } from "../services/store-context"
 import { checkRulesForReturn } from "../services/conversation"
 import { getDb } from "../config/database"
-import { stores } from "../models/schema"
-import { eq } from "drizzle-orm"
+import { stores, orders, auditLogs } from "../models/schema"
+import { and, eq, or } from "drizzle-orm"
 import { createContextLogger } from "../config/logger"
 
 const log = createContextLogger({ module: "portal" })
@@ -79,6 +79,48 @@ router.post("/:storeId/submit", async (req: any, res: Response) => {
 
     const decision = result.details?.decision || "flag_for_review"
 
+    // Persist the decision against the merchant's existing order so the
+    // Returns Hub reflects portal submissions immediately.
+    try {
+      const db = getDb()
+      const cleanNumber = String(orderNumber).trim().replace(/^#/, "")
+      const [existingOrder] = await db
+        .select({ id: orders.id, userId: orders.userId })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            or(eq(orders.orderNumber, `#${cleanNumber}`), eq(orders.orderNumber, cleanNumber))
+          )
+        )
+        .limit(1)
+
+      if (existingOrder) {
+        const updates: Record<string, string> = { updatedAt: new Date().toISOString() }
+        if (decision === "refund_processed") {
+          updates.returnStatus = "auto_approved"
+          updates.status = "refunded"
+        } else if (decision === "auto_approve") {
+          updates.returnStatus = "auto_approved"
+        } else if (decision === "auto_deny") {
+          updates.returnStatus = "rejected"
+        } else {
+          updates.returnStatus = "pending"
+        }
+        await db.update(orders).set(updates).where(eq(orders.id, existingOrder.id))
+
+        await db.insert(auditLogs).values({
+          userId: existingOrder.userId,
+          event: `return.${decision}`,
+          description: `Portal return ${decision.replace(/_/g, " ")} for order ${cleanNumber} via ${store.name}`,
+          metadata: { orderNumber: cleanNumber, storeId, decision, ruleName: result.details?.ruleName || null },
+          ipAddress: req.ip || req.socket?.remoteAddress,
+        })
+      }
+    } catch (persistError) {
+      log.error({ err: persistError, orderNumber, storeId }, "Failed to persist portal decision")
+    }
+
     // Human-readable status message
     let message: string
     if (decision === "refund_processed") {
@@ -100,6 +142,7 @@ router.post("/:storeId/submit", async (req: any, res: Response) => {
       ruleName: result.details?.ruleName || null,
       reason: result.details?.reason || null,
       amount: result.details?.amount || null,
+      currency: result.details?.currency || "PKR",
       verified: result.details?.verified ?? null,
       mock: result.details?.mock ?? null,
       emailSent: result.details?.emailSent ?? null,

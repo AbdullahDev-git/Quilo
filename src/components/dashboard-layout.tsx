@@ -12,6 +12,7 @@ const navItems = [
   { label: "Rules", href: "/dashboard/rules", icon: "rule" },
   { label: "Approval Queue", href: "/dashboard/approval-queue", icon: "pending_actions" },
   { label: "Orders", href: "/dashboard/orders", icon: "shopping_bag" },
+  { label: "Returns Hub", href: "/dashboard/returns", icon: "assignment_return" },
   { label: "Chatbot", href: "/dashboard/chatbot", icon: "chat" },
   { label: "Analytics", href: "/dashboard/analytics", icon: "analytics" },
   { label: "Settings", href: "/dashboard/settings", icon: "settings" },
@@ -106,7 +107,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </div>
             <nav className="hidden md:flex gap-4 lg:gap-6">
               <a className="text-primary font-bold border-b-2 border-primary pb-1 text-[12px] tracking-[0.05em]" href="/dashboard/stores">All Stores</a>
-              <a className="text-on-surface-variant font-medium hover:text-primary transition-colors text-[12px] tracking-[0.05em]" href="/dashboard/orders">Returns Hub</a>
+              <a className="text-on-surface-variant font-medium hover:text-primary transition-colors text-[12px] tracking-[0.05em]" href="/dashboard/returns">Returns Hub</a>
             </nav>
           </div>
           <div className="flex items-center gap-1 sm:gap-2 lg:gap-4">

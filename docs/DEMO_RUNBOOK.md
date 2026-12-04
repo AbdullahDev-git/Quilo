@@ -60,6 +60,23 @@ In-app fallback: **Load sample data** on an empty dashboard or store picker call
 6. Walk the Superadmin console: Overview → Users → Stores → Billing → Analytics → Rule
    Monitor → Audit Log → Support → Configuration.
 
+### Returns Hub demo (merchant)
+
+`/dashboard/returns` shows every seeded return with live summary tiles, search and
+status/store filters, and a copy/open customer-portal link.
+
+- **Approve / Deny / Flag** buttons update the order through `PUT /api/orders/:id/status`
+  and the row badge changes instantly.
+- **Customer portal** (`/returns/<storeId>`) accepts an order number (`#1026`, `1026` or
+  `QML-1026`). The submission runs the merchant's active rules and is written back to the
+  same order, so it appears in the Returns Hub right away.
+- Demo-ready portal examples on **Kapda Clothing**:
+  - `#1026` + reason **Item damaged or defective** → auto-refund (green result screen).
+  - `#1029` + reason **Changed my mind** → duplicate-refund guard → submitted for review.
+- Seeded/sample stores use placeholder marketplace tokens, so portal decisions run in
+  deterministic demo mode (rule's primary action, mock refund, no live Shopify call or
+  email). Real connected stores keep the normal AI + Shopify + spend-cap path.
+
 ## 5. Troubleshooting
 
 | Symptom | Fix |

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
+import { formatMoney } from "@/lib/currency"
 
 interface StoreInfo {
   storeId: string
@@ -17,6 +18,7 @@ interface SubmitResult {
   ruleName?: string | null
   reason?: string | null
   amount?: number | null
+  currency?: string | null
   emailSent?: boolean | null
 }
 
@@ -173,6 +175,17 @@ export default function ReturnPortalPage() {
                 {decisionStyles[result.decision]?.title || "Request Received"}
               </h2>
               <p className="text-sm text-gray-600 leading-relaxed">{result.message}</p>
+
+              {typeof result.amount === "number" && result.amount > 0 && (
+                <div className="mt-4 inline-flex flex-col items-center rounded-lg bg-white/70 border border-black/5 px-4 py-2">
+                  <span className="text-[11px] uppercase tracking-wide text-gray-500">
+                    {result.decision === "refund_processed" ? "Refund amount" : "Order value"}
+                  </span>
+                  <span className="text-base font-semibold text-gray-900">
+                    {formatMoney(result.amount, { currency: result.currency || "PKR" })}
+                  </span>
+                </div>
+              )}
 
               {result.ruleName && (
                 <p className="text-xs text-gray-400 mt-3">Rule applied: {result.ruleName}</p>

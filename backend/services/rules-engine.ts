@@ -292,11 +292,13 @@ Return ONLY valid JSON:
   ): Promise<{ executed: boolean; reason?: string; verified?: boolean; mock?: boolean; emailSent?: boolean }> {
     const orderId = String(orderData.orderId || orderData.id || "")
     const orderAmount = Number(orderData.amount || orderData.totalAmount || 0)
+    const demoMode = orderData.demo_mode === true
 
-    // Step 3: High-value threshold check
+    // Step 3: High-value threshold check (skipped for seeded demo stores so the
+    // scripted portal walkthrough can show an automatic refund)
     const refundActions = ["Auto-refund", "Instant refund", "refund"]
     const isRefundAction = rule.actions.some(a => refundActions.includes(a.type))
-    if (isRefundAction && orderAmount > HIGH_VALUE_THRESHOLD) {
+    if (!demoMode && isRefundAction && orderAmount > HIGH_VALUE_THRESHOLD) {
       log.info({ orderId, amount: orderAmount, threshold: HIGH_VALUE_THRESHOLD }, "High-value refund detected, flagging for review")
       await this.logAction(orderId, rule.id, rule.name, "Auto-refund", "skipped", false, null, `High-value threshold: ${formatMoney(orderAmount)} > ${formatMoney(HIGH_VALUE_THRESHOLD)}`)
       const flagAction: RuleAction = { type: "Flag for manual review", config: { reason: `High-value refund (${formatMoney(orderAmount)}) requires approval` } }
@@ -305,7 +307,7 @@ Return ONLY valid JSON:
     }
 
     // Step 3b: Spend cap check — shared central check for all refund paths
-    if (isRefundAction && this.userId && this.storeId) {
+    if (!demoMode && isRefundAction && this.userId && this.storeId) {
       const capCheck = await checkRefundAllowed(this.userId, this.storeId, orderAmount)
       if (!capCheck.allowed) {
         log.info({ orderId, amount: orderAmount, remaining: capCheck.remaining }, "Spend cap would be exceeded, flagging for review")
@@ -326,8 +328,15 @@ Return ONLY valid JSON:
       }
     }
 
-    // Step 4: AI decision with confidence check
-    const decision = await this.makeAIDecision(rule, orderData)
+    // Step 4: AI decision with confidence check. Demo/sample stores use the
+    // rule's first action deterministically so live demos never depend on AI.
+    const decision: AIDecision = demoMode
+      ? {
+          action: rule.actions[0]?.type || "Flag for manual review",
+          confidence: 1,
+          reasoning: "Seeded demo store — using the rule's primary action",
+        }
+      : await this.makeAIDecision(rule, orderData)
 
     // Step 4: Low confidence fallback
     if (decision.confidence < LOW_CONFIDENCE_THRESHOLD) {
