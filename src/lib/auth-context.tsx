@@ -12,6 +12,10 @@ interface AuthContextValue {
   user: User | null
   loading: boolean
   login: (email: string, password: string) => Promise<{ error?: string }>
+  loginSuperadmin: (
+    email: string,
+    password: string
+  ) => Promise<{ error?: string; requires2fa?: boolean }>
   register: (name: string, email: string, password: string) => Promise<{ error?: string }>
   loginWithGoogle: (idToken: string) => Promise<{ error?: string }>
   logout: () => Promise<void>
@@ -21,6 +25,7 @@ const AuthContext = React.createContext<AuthContextValue>({
   user: null,
   loading: true,
   login: async () => ({}),
+  loginSuperadmin: async () => ({}),
   register: async () => ({}),
   loginWithGoogle: async () => ({}),
   logout: async () => {},
@@ -54,6 +59,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!res.ok) return { error: data.error || "Login failed" }
     setUser(data.user)
     return {}
+  }
+
+  const loginSuperadmin = async (email: string, password: string) => {
+    // Fully separate endpoint: own admins table, own superadmin_session cookie.
+    // Does not touch the merchant session/user state.
+    try {
+      const res = await fetch("/api/superadmin/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      })
+      const data = await res.json()
+      if (!res.ok) return { error: data.error || "Superadmin login failed" }
+      if (data.requires2fa) return { requires2fa: true }
+      return {}
+    } catch {
+      return { error: "Could not reach the server. Please try again." }
+    }
   }
 
   const loginWithGoogle = async (idToken: string) => {
@@ -94,7 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, loginWithGoogle, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, loginSuperadmin, register, loginWithGoogle, logout }}>
       {children}
     </AuthContext.Provider>
   )

@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth-context"
 
 export default function LoginPage() {
   const router = useRouter()
-  const { login } = useAuth()
+  const { login, loginSuperadmin } = useAuth()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [loading, setLoading] = React.useState(false)
@@ -16,6 +16,22 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
+
+    // Superadmin uses a fully separate endpoint → straight to the admin console
+    if (email.trim().toLowerCase() === "admin@quilo.io") {
+      const { error, requires2fa } = await loginSuperadmin(email.trim(), password)
+      setLoading(false)
+      if (error) {
+        toast.error(error)
+        return
+      }
+      toast.success("Welcome, Admin!")
+      // 2FA enabled? Continue on the dedicated superadmin login page
+      router.push(requires2fa ? "/superadmin/login" : "/superadmin")
+      return
+    }
+
+    // Merchant login → store picker
     const { error } = await login(email, password)
     setLoading(false)
     if (error) {

@@ -130,7 +130,9 @@ router.post("/login", validate(loginSchema), async (req: Request, res: Response)
     const ipAddress = req.ip || req.socket?.remoteAddress || "unknown"
     const userAgent = req.headers["user-agent"] || ""
 
+    // Merchant login — users table only. Superadmin uses POST /api/superadmin/auth/login
     const [user] = await getDb().select().from(users).where(eq(users.email, email)).limit(1)
+
     if (!user) {
       log.warn({ email }, "Login attempt with unknown email")
       // Still run bcrypt.compare to prevent timing attacks
@@ -147,6 +149,7 @@ router.post("/login", validate(loginSchema), async (req: Request, res: Response)
       })
     }
 
+    // Compare password
     const valid = await bcrypt.compare(password, user.passwordHash)
     if (!valid) {
       // Increment login attempts
